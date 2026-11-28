@@ -150,7 +150,7 @@ export function CardLead({ lead, abertoInicial = true }: { lead: OutreachLead; a
             )}
           </div>
           {prio.motivos.length > 0 && <div className="text-[12px] text-muted">Por quê: {prio.motivos.join(", ")}</div>}
-          {lead.score_dor && <div className="text-[12px] text-muted">Dor mais visível: {lead.score_dor}</div>}
+          {lead.score_dor && <div className="text-[12px] text-muted">Hipótese de dor: {lead.score_dor}</div>}
           <div className="text-[12px] text-muted">
             {[lead.nicho, lead.cidade, lead.decisor && `Decisor: ${lead.decisor}`, lead.email ? "tem e-mail" : "sem e-mail", (lead.tentativa ?? 1) > 1 && `${lead.tentativa}ª tentativa`]
               .filter(Boolean)
