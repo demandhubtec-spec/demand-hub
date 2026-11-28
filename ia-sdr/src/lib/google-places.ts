@@ -25,6 +25,8 @@ const CAMPOS = [
   "places.primaryTypeDisplayName",
   "places.regularOpeningHours",
   "places.photos",
+  // 28/11: avaliações para o sinal "reclama de atendimento" (mesma cota grátis: Enterprise + Atmosphere, 1.000/mês)
+  "places.reviews",
   "nextPageToken",
 ].join(",");
 
@@ -68,7 +70,24 @@ export function leadDoGoogle(p: any, busca: { termo: string; nicho: string | nul
     posicao_busca: posicao,
     total_busca: total || null,
     origem: "auto",
+    sinais: sinaisDasAvaliacoes(p.reviews),
   };
+}
+
+/** Avaliação que reclama de atendimento, demora ou falta de resposta (sinal de intenção, 28/11). */
+const RE_RECLAMA_ATENDIMENTO = /demor|n[aã]o (me )?respond|n[aã]o atend|ningu[eé]m atend|sem resposta|n[aã]o retorn|n[aã]o d[aã]o retorno|v[aá]cuo|dif[ií]cil (de )?(falar|contato|conseguir)|whats ?app.{0,30}(n[aã]o|nunca)|nunca respond|atendimento (p[eé]ssimo|ruim|horr[ií]vel|demorado)/i;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function sinaisDasAvaliacoes(reviews: any): { reclama_atendimento?: { trecho: string; nota: number | null } } | null {
+  const lista = Array.isArray(reviews) ? reviews : [];
+  for (const r of lista) {
+    const texto = String(r?.text?.text ?? r?.originalText?.text ?? "");
+    const m = texto.match(RE_RECLAMA_ATENDIMENTO);
+    if (m) {
+      const i = Math.max(0, (m.index ?? 0) - 60);
+      return { reclama_atendimento: { trecho: texto.slice(i, i + 160).trim(), nota: typeof r?.rating === "number" ? r.rating : null } };
+    }
+  }
+  return null;
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

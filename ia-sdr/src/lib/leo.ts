@@ -222,6 +222,7 @@ function patchDaReceita(d: DadosCnpj, lead: LeadLeo): Record<string, unknown> {
     cnpj_situacao: d.situacao,
     cnae: d.cnae,
     porte: d.porte,
+    cnpj_abertura: d.abertura,
     ...(dono && !lead.decisor ? { decisor: dono.nome, cargo_decisor: dono.qualificacao ?? "Sócio" } : {}),
   };
 }

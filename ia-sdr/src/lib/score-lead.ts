@@ -41,13 +41,15 @@ export interface LeadParaScore {
   porte?: string | null;
   cnpj_situacao?: string | null;
   ig_perfil?: PerfilIg | null;
+  sinais?: { reclama_atendimento?: { trecho?: string } | null } | null;
+  cnpj_abertura?: string | null;
 }
 
 export interface Score {
   score: number;
   faixa: Faixa;
   dor: string | null;
-  blocos: { porte: number; ativa: number; dor: number; contato: number };
+  blocos: { porte: number; ativa: number; dor: number; contato: number; sinais: number };
   motivos: string[];
 }
 
@@ -176,9 +178,16 @@ export function calcularScore(l: LeadParaScore, agora = new Date()): Score {
   if (l.email || l.cnpj_email) contato += 5;
   contato = Math.min(20, contato);
 
-  const score = Math.max(0, Math.min(100, Math.round(porte + ativa + dor + contato)));
+  // ── Sinais de intenção (até +10, 28/11): avaliação reclamando de atendimento, empresa aberta há pouco
+  let sinais = 0;
+  if (l.sinais?.reclama_atendimento) { sinais += 6; motivos.push("avaliação fala de demora no atendimento"); dores.push({ peso: 9, texto: "uma avaliação no Google comenta demora ou falta de resposta no atendimento" }); }
+  const ab = l.cnpj_abertura ? new Date(l.cnpj_abertura) : null;
+  if (ab && !isNaN(ab.getTime()) && (agora.getTime() - ab.getTime()) / 864e5 <= 548) { sinais += 4; motivos.push("empresa aberta há menos de 18 meses"); dores.push({ peso: 4, texto: "empresa nova, ainda montando a captação de clientes" }); }
+  sinais = Math.min(10, sinais);
+
+  const score = Math.max(0, Math.min(100, Math.round(porte + ativa + dor + contato + sinais)));
   dores.sort((a, b) => b.peso - a.peso);
-  return { score, faixa: faixaDoScore(score), dor: dores[0]?.texto ?? null, blocos: { porte, ativa, dor, contato }, motivos };
+  return { score, faixa: faixaDoScore(score), dor: dores[0]?.texto ?? null, blocos: { porte, ativa, dor, contato, sinais }, motivos };
 }
 
 /** Linha para a Gabi/Marina e para a ligação: faixa, dor principal e o que pesou. */

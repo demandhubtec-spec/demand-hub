@@ -40,3 +40,15 @@ test("ajudantes do score", () => {
   assert.match(scoreEmTexto({ score: 78, score_faixa: "A", score_dor: "não tem site próprio" }), /A \(78\/100\).*NÃO afirme.*não tem site próprio/);
   assert.equal(scoreEmTexto(null), "");
 });
+
+test("28/11: sinais de intenção somam no score e viram a hipótese principal", async () => {
+  const base = { nicho: "Academia", empresa: "Box Força", avaliacoes: 80, nota: 4.7, whatsapp: "5511987654321", site: "https://boxforca.com.br" };
+  const sem = calcularScore(base, agora);
+  const com = calcularScore({ ...base, sinais: { reclama_atendimento: { trecho: "demoraram dois dias para responder no WhatsApp" } }, cnpj_abertura: "2026-03-10" }, agora);
+  assert.equal(com.blocos.sinais, 10);
+  assert.equal(com.score - sem.score, 10);
+  assert.match(com.dor ?? "", /demora ou falta de resposta/);
+  const { sinaisDasAvaliacoes } = await import("../src/lib/google-places.ts");
+  assert.ok(sinaisDasAvaliacoes([{ rating: 2, text: { text: "Mandei mensagem no WhatsApp e nunca responderam, uma pena." } }])?.reclama_atendimento);
+  assert.equal(sinaisDasAvaliacoes([{ rating: 5, text: { text: "Ótimo serviço, recomendo!" } }]), null);
+});

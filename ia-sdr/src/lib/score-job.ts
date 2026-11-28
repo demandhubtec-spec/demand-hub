@@ -11,10 +11,13 @@ import { calcularScore, type LeadParaScore } from "./score-lead.ts";
 import { toLocal } from "./time.ts";
 
 const CAMPOS =
-  "place_id,nicho,empresa,avaliacoes,nota,fotos,tem_descricao,tem_horario,responde_avaliacoes,posicao_busca,site,site_fonte,instagram,observacoes,whatsapp,decisor,socios,email,cnpj_email,porte,cnpj_situacao,ig_perfil,ig_perfil_em,score_em,enriquecido_em";
+  "place_id,nicho,empresa,avaliacoes,nota,fotos,tem_descricao,tem_horario,responde_avaliacoes,posicao_busca,site,site_fonte,instagram,observacoes,whatsapp,decisor,socios,email,cnpj_email,porte,cnpj_situacao,ig_perfil,ig_perfil_em,score_em,enriquecido_em,sinais,cnpj_abertura,score_faixa,score,enriquecimento";
 const FILA = ["sem", "gerando", "rascunho", "aprovada"];
-/** Teto do Instagram do score: US$ 0,60 por dia (cerca de 200 perfis) e nunca deixa menos de US$ 0,50 no mês. */
-const TETO_DIA_USD = 0.6;
+/**
+ * Teto do Instagram do score: US$ 0,40 no dia 1º (lê a fila acumulada, cerca de 130 perfis) e US$ 0,12 nos outros dias
+ * (cerca de 40 perfis, os leads novos). O crédito do Apify é de uns US$ 4 por mês e também paga o Léo (dono e CNPJ).
+ */
+const tetoDoDia = () => (toLocal(new Date()).d === 1 ? 0.4 : 0.12);
 const RESERVA_MES_USD = 0.5;
 const POR_RODADA = 20;
 
@@ -35,7 +38,7 @@ async function lerInstagram(): Promise<Record<string, unknown>> {
   const orc = (o ?? {}) as { gasto_usd?: number; teto_usd?: number };
   const livreMes = Number(orc.teto_usd ?? 4) - Number(orc.gasto_usd ?? 0);
   const hoje = await gastoScoreHoje();
-  if (livreMes < RESERVA_MES_USD || hoje >= TETO_DIA_USD) return { skipped: "teto", livreMes, hoje };
+  if (livreMes < RESERVA_MES_USD || hoje >= tetoDoDia()) return { skipped: "teto", livreMes, hoje };
 
   const { data } = await db()
     .from("outreach_leads")
@@ -96,8 +99,42 @@ async function pontuar(): Promise<Record<string, unknown>> {
   return { pontuados: lista.length, faixas };
 }
 
+/**
+ * Mapear quem decide (28/11, Kelvin): 91% das conversas não chegam no dono. Leads A e B da fila que passaram pelo
+ * Léo sem CNPJ nem sócios (a busca paga foi pulada quando o Apify falhou ou estava no teto) voltam para a etapa
+ * "busca" do Léo, que procura o CNPJ, puxa os sócios na Receita (gratuita) e o dono. Só quando o Apify voltou a
+ * responder nas últimas 24 horas, até 25 por dia e uma vez por lead.
+ */
+async function reabrirFichasSemDono(): Promise<Record<string, unknown>> {
+  const desde = new Date(Date.now() - 864e5).toISOString();
+  const { data: ok } = await db().from("outreach_coletas").select("custo_usd").gt("custo_usd", 0).gte("executada_em", desde).limit(1);
+  if (!ok?.length) return { skipped: "Apify sem resposta nas últimas 24 h" };
+  const l = toLocal(new Date());
+  const hoje = new Date(Date.UTC(l.y, l.m - 1, l.d, 3, 0, 0)).toISOString();
+  const { count: jaHoje } = await db().from("outreach_leads").select("place_id", { count: "exact", head: true }).gte("enriquecimento->>reaberto", hoje);
+  const vagas = 25 - (jaHoje ?? 0);
+  if (vagas <= 0) return { skipped: "limite do dia" };
+  const { data } = await db()
+    .from("outreach_leads")
+    .select("place_id,nicho,enriquecimento,score_faixa")
+    .eq("wa_status", "pendente")
+    .in("msg_status", FILA)
+    .in("score_faixa", ["A", "B"])
+    .is("socios", null)
+    .is("cnpj", null)
+    .eq("enriquecimento->>etapa", "ok")
+    .is("enriquecimento->>reaberto", null)
+    .order("score", { ascending: false })
+    .limit(vagas);
+  const lista = ((data ?? []) as { place_id: string; nicho: string | null; enriquecimento: Record<string, unknown> | null }[]).filter((x) => nichoNaRotacao(x.nicho, x.place_id));
+  for (const x of lista)
+    await db().from("outreach_leads").update({ enriquecimento: { ...(x.enriquecimento ?? {}), etapa: "busca", reaberto: new Date().toISOString() } }).eq("place_id", x.place_id);
+  return { reabertos: lista.length };
+}
+
 export async function runScoreLeads(): Promise<Record<string, unknown>> {
   const instagram = await lerInstagram().catch((e) => ({ error: String((e as Error)?.message ?? e).slice(0, 200) }));
   const score = await pontuar();
-  return { instagram, score };
+  const dono = await reabrirFichasSemDono().catch((e) => ({ error: String((e as Error)?.message ?? e).slice(0, 200) }));
+  return { instagram, score, dono };
 }
