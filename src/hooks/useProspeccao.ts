@@ -68,6 +68,9 @@ export interface OutreachLead {
   score_faixa?: "A" | "B" | "C" | null;
   score_dor?: string | null;
   score_detalhe?: { blocos?: Record<string, number>; motivos?: string[] } | null;
+  /** Sinais de intenção (28/11): avaliação reclamando de atendimento etc. */
+  sinais?: { reclama_atendimento?: { trecho?: string; nota?: number | null } | null } | null;
+  cnpj_abertura?: string | null;
   origem: string | null;
   coletado_em: string | null;
   wa_status: WaStatus;

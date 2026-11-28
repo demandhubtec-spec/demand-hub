@@ -85,7 +85,9 @@ export function ListaDoLeo() {
   const nichos = [...daVisao.reduce((m, l) => m.set(nichoDe(l), (m.get(nichoDe(l)) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   const lista = daVisao
     .filter((l) => !nicho || nichoDe(l) === nicho)
-    .filter((l) => !busca.trim() || `${l.empresa} ${l.nicho ?? ""} ${l.cidade ?? ""} ${l.decisor ?? ""}`.toLowerCase().includes(busca.trim().toLowerCase()));
+    .filter((l) => !busca.trim() || `${l.empresa} ${l.nicho ?? ""} ${l.cidade ?? ""} ${l.decisor ?? ""}`.toLowerCase().includes(busca.trim().toLowerCase()))
+    // 28/11: os melhores leads (score de qualidade) primeiro; sem score, no fim
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
   async function decidir(ids: string[], status: "aprovado" | "descartado" | null) {
     if (!ids.length) return;
@@ -210,7 +212,7 @@ export function ListaDoLeo() {
         </EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-[12px] border border-border">
-          <table className="w-full min-w-[980px] text-[13px]">
+          <table className="w-full min-w-[1180px] text-[13px]">
             <thead className="bg-surface-2/60 text-left text-[12px] text-muted">
               <tr>
                 <th className="w-8 p-2.5">
@@ -221,6 +223,7 @@ export function ListaDoLeo() {
                   />
                 </th>
                 <th className="p-2.5">Empresa</th>
+                <th className="p-2.5">Score</th>
                 <th className="p-2.5">Site</th>
                 <th className="p-2.5">Instagram</th>
                 <th className="p-2.5">CNPJ e Receita</th>
@@ -243,6 +246,29 @@ export function ListaDoLeo() {
                       {[l.nicho, l.cidade].filter(Boolean).join(" · ")}
                       {l.nota != null && ` · ${String(l.nota).replace(".", ",")}★ (${l.avaliacoes ?? 0})`}
                     </div>
+                  </td>
+                  <td className="max-w-[240px] p-2.5">
+                    {l.score_faixa ? (
+                      <>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-[2px] text-[12px] font-semibold",
+                            l.score_faixa === "A" ? "bg-positive-tint text-positive" : l.score_faixa === "B" ? "bg-primary-tint text-primary-bright" : "bg-surface-2 text-muted",
+                          )}
+                          title={(l.score_detalhe?.motivos ?? []).join(" · ")}
+                        >
+                          {l.score_faixa} · {l.score}
+                        </span>
+                        {l.score_dor && <div className="mt-1 text-muted">Hipótese: {l.score_dor}</div>}
+                        {l.sinais?.reclama_atendimento && (
+                          <div className="mt-1 text-attention" title={l.sinais.reclama_atendimento.trecho ?? ""}>
+                            Sinal: avaliação fala de demora no atendimento
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted">calculando</span>
+                    )}
                   </td>
                   <td className="p-2.5">
                     {l.site ? (
