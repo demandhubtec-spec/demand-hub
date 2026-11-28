@@ -26,10 +26,11 @@ import { ListaDoLeo } from "./time/ListaDoLeo";
 import { EtapaRitaDuda } from "./time/EtapaRitaDuda";
 import { IndicadoresTab } from "./time/IndicadoresTab";
 import { InsightsTab } from "./time/InsightsTab";
+import { QualidadeTab } from "./time/QualidadeTab";
 import { LigacoesWebhookTab, MetasTab } from "./time/MetasTab";
 import { useInsights } from "@/hooks/useComercial";
 
-export const ABAS_TIME = ["central", "aprovacao", "envios", "funil", "indicadores", "insights", "conversas", "contatos", "ana", "marina", "playbook", "config"] as const;
+export const ABAS_TIME = ["central", "qualidade", "aprovacao", "envios", "funil", "indicadores", "insights", "conversas", "contatos", "ana", "marina", "playbook", "config"] as const;
 export type AbaTime = (typeof ABAS_TIME)[number];
 
 /** Endereços antigos do CRM (?aba=...) caem na aba certa daqui. */
@@ -114,6 +115,7 @@ export default function TimeComercial() {
       <TabsContent value="visao">
         {sub([
           { value: "central", label: "Central do time" },
+          { value: "qualidade", label: "Qualidade e ligações" },
           { value: "indicadores", label: "Indicadores" },
           { value: "insights", label: `Insights${insightsPendentes ? ` (${insightsPendentes})` : ""}` },
         ])}
@@ -126,6 +128,8 @@ export default function TimeComercial() {
             allow="microphone"
             style={{ height: alturaCentral ?? "calc(100vh - 140px)", minHeight: 640 }}
           />
+        ) : aba === "qualidade" ? (
+          <QualidadeTab />
         ) : aba === "indicadores" ? (
           <IndicadoresTab irPara={(a) => irPara(a)} />
         ) : (
@@ -170,6 +174,7 @@ export default function TimeComercial() {
 type Principal = "visao" | "aprovacao" | "conversas" | "envios" | "funil" | "ajustes";
 const PRINCIPAL_DA_ABA: Record<AbaTime, Principal> = {
   central: "visao",
+  qualidade: "visao",
   indicadores: "visao",
   insights: "visao",
   aprovacao: "aprovacao",
