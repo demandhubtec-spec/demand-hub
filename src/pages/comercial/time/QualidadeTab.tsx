@@ -247,7 +247,7 @@ export function QualidadeTab() {
                       <div className="text-muted">{[l.nicho, l.cidade, l.wa_status !== "pendente" && "já recebeu WhatsApp"].filter(Boolean).join(" · ")}</div>
                     </td>
                     <td className="p-2.5">
-                      <span className={cn("rounded-full px-2 py-[2px] text-[12px] font-semibold", l.score_faixa === "A" ? "bg-positive-tint text-positive" : "bg-primary-tint text-primary-bright")}>
+                      <span className={cn("whitespace-nowrap rounded-full px-2 py-[2px] text-[12px] font-semibold", l.score_faixa === "A" ? "bg-positive-tint text-positive" : "bg-primary-tint text-primary-bright")}>
                         {l.score_faixa} · {l.score}
                       </span>
                     </td>

@@ -252,7 +252,7 @@ export function ListaDoLeo() {
                       <>
                         <span
                           className={cn(
-                            "rounded-full px-2 py-[2px] text-[12px] font-semibold",
+                            "whitespace-nowrap rounded-full px-2 py-[2px] text-[12px] font-semibold",
                             l.score_faixa === "A" ? "bg-positive-tint text-positive" : l.score_faixa === "B" ? "bg-primary-tint text-primary-bright" : "bg-surface-2 text-muted",
                           )}
                           title={(l.score_detalhe?.motivos ?? []).join(" · ")}
