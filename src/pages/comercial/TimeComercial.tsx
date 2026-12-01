@@ -27,10 +27,11 @@ import { EtapaRitaDuda } from "./time/EtapaRitaDuda";
 import { IndicadoresTab } from "./time/IndicadoresTab";
 import { InsightsTab } from "./time/InsightsTab";
 import { QualidadeTab } from "./time/QualidadeTab";
+import { RetomadasTab } from "./time/RetomadasTab";
 import { LigacoesWebhookTab, MetasTab } from "./time/MetasTab";
 import { useInsights } from "@/hooks/useComercial";
 
-export const ABAS_TIME = ["central", "qualidade", "aprovacao", "envios", "funil", "indicadores", "insights", "conversas", "contatos", "ana", "marina", "playbook", "config"] as const;
+export const ABAS_TIME = ["central", "qualidade", "aprovacao", "envios", "funil", "retomadas", "indicadores", "insights", "conversas", "contatos", "ana", "marina", "playbook", "config"] as const;
 export type AbaTime = (typeof ABAS_TIME)[number];
 
 /** Endereços antigos do CRM (?aba=...) caem na aba certa daqui. */
@@ -161,8 +162,15 @@ export default function TimeComercial() {
         {sub([
           { value: "funil", label: "Funil" },
           { value: "contatos", label: "Contatos" },
+          { value: "retomadas", label: "Retomadas" },
         ])}
-        {aba === "contatos" ? <Contatos abrirConversa={abrirConversa} /> : <FunilKanban abrirConversa={abrirConversa} />}
+        {aba === "contatos" ? (
+          <Contatos abrirConversa={abrirConversa} />
+        ) : aba === "retomadas" ? (
+          <RetomadasTab abrirConversa={abrirConversa} />
+        ) : (
+          <FunilKanban abrirConversa={abrirConversa} />
+        )}
       </TabsContent>
       <TabsContent value="ajustes">
         <Configuracoes playbook={aba === "playbook"} />
@@ -184,6 +192,7 @@ const PRINCIPAL_DA_ABA: Record<AbaTime, Principal> = {
   envios: "envios",
   funil: "funil",
   contatos: "funil",
+  retomadas: "funil",
   playbook: "ajustes",
   config: "ajustes",
 };
