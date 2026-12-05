@@ -77,6 +77,7 @@ const fim8 = (t: string | null | undefined) => (t ?? "").replace(/\D/g, "").slic
 
 export const ORIGEM_TEXTO: Record<string, string> = {
   lp_diagnostico: "Landing page",
+  lp_atacado: "Landing atacado",
   whatsapp: "WhatsApp",
   anuncio: "Anúncio",
   demo_instagram: "Demo Instagram",

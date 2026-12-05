@@ -67,6 +67,10 @@ export interface DiagForm {
   fbc: string | null;
   eventId: string | null;
   honeypot: string;
+  /** "atacado" quando veio da landing /atacado */
+  fonte: "atacado" | null;
+  faturamentoLabel: string | null;
+  cargoLabel: string | null;
 }
 
 const str = (v: unknown, max = 300): string | null => {
@@ -141,6 +145,9 @@ export function parseForm(body: any): { ok: true; form: DiagForm } | { ok: false
       fbc: str(body.fbc, 300),
       eventId: str(body.event_id, 80),
       honeypot: typeof body.website === "string" ? body.website : "",
+      fonte: body.origem === "lp_atacado" ? "atacado" : null,
+      faturamentoLabel: str(body.faturamento_label, 60),
+      cargoLabel: str(body.cargo_label, 60),
     },
   };
 }
@@ -235,6 +242,7 @@ export function origemTxt(f: DiagForm): string {
  * A IA lê isso e abre o contato no WhatsApp do lead.
  */
 export function aberturaParaIA(f: DiagForm, desqualificado: boolean): string {
+  if (f.fonte === "atacado") return aberturaAtacado(f);
   return `[MENSAGEM AUTOMÁTICA DO SISTEMA, não foi o lead que escreveu]
 O lead acabou de preencher o DIAGNÓSTICO GRATUITO da página de Acesso Antecipado da DemandIA. Ele ainda não falou nada com você.
 
@@ -257,7 +265,7 @@ ${desqualificado ? "- Atenção: o faturamento informado está abaixo do mínimo
 }
 
 export function avisoKelvin(f: DiagForm, bantScore: number): string {
-  return `🔔 *Novo diagnóstico pela landing page*
+  return `🔔 *Novo diagnóstico pela landing page${f.fonte === "atacado" ? " de atacado" : ""}*
 
 ${resumo(f)}
 
@@ -309,4 +317,31 @@ export function toCSV(rows: Record<string, unknown>[], cols: [string, string][])
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [cols.map(([, h]) => esc(h)).join(","), ...rows.map((r) => cols.map(([k]) => esc(r[k])).join(","))].join("\n");
+}
+
+/** Abertura da IA para quem veio da landing /atacado (atacadistas e distribuidores). */
+function aberturaAtacado(f: DiagForm): string {
+  return `[MENSAGEM AUTOMÁTICA DO SISTEMA, não foi o lead que escreveu]
+O lead acabou de pedir o DIAGNÓSTICO COMERCIAL GRATUITO na landing page da DemandIA para atacadistas e distribuidores. Ele ainda não falou nada com você.
+
+O que a página prometeu para ele (fale na mesma linha):
+- Mais lojistas comprando do atacado dele, todo mês: recuperar clientes que pararam de comprar, aumentar a recompra e conquistar novos lojistas.
+- Diagnóstico comercial gratuito: o time analisa as informações e chama no WhatsApp para agendar a conversa.
+- Não há promessa de resultado em percentual nem de preço.
+
+Respostas do formulário:
+Empresa: ${f.empresa}
+Segmento: ${f.segmento ?? "não informado"}
+Cargo: ${f.cargoLabel ?? "não informado"}
+Faturamento mensal: ${f.faturamentoLabel ?? FAIXAS[f.faturamento].label}
+Vendedores: ${f.equipe ?? "não informado"}
+Maior desafio hoje: ${f.desafio ?? "não informado"}
+
+O que fazer agora:
+- Registre com registrar_qualificacao o que já sabemos do formulário antes de responder.
+- Balão 1: cumprimente pelo primeiro nome, diga que é a Gabi, da DemandIA, e que o pedido de diagnóstico da ${f.empresa} chegou.
+- Balão 2: cite o maior desafio que ele marcou e traduza em pedido perdido (ex.: lojista que parou de comprar é faturamento que foi para o concorrente). Termine com UMA pergunta curta sobre esse ponto. Não repita perguntas já respondidas no formulário.
+- Use "atacado", "lojista", "carteira", "recompra" e "pedido". Nunca use "lead", "funil", "SDR", "qualificação" ou "automação" com ele.
+- Nada de frase pronta de atendimento. Sem travessão, no máximo 1 emoji. Não prometa preço ou resultado em número.
+- Depois, siga o fluxo normal: entender a operação e, se fizer sentido, marcar a conversa de diagnóstico com o nosso especialista.`;
 }

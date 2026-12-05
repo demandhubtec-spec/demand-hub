@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   } else {
     const ins = await db()
       .from("sdr_leads")
-      .insert({ phone: f.whatsapp, origem: "lp_diagnostico", ...patch, status: bant.qualificado ? "qualificado" : "novo" })
+      .insert({ phone: f.whatsapp, origem: f.fonte === "atacado" ? "lp_atacado" : "lp_diagnostico", ...patch, status: bant.qualificado ? "qualificado" : "novo" })
       .select("*")
       .single();
     if (ins.error) {

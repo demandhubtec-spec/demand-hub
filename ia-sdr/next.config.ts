@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
       afterFiles: [
       // Landing page do diagnóstico gratuito (arquivo estático em public/diagnostico)
       { source: "/diagnostico", destination: "/diagnostico/index.html" },
+      // Landing page para atacadistas e distribuidores (arquivo estático em public/atacado)
+      { source: "/atacado", destination: "/atacado/index.html" },
       // Portfólio animado para clínicas (arquivo estático em public/portfolioclinicas)
       { source: "/portfolioclinicas", destination: "/portfolioclinicas/index.html" },
       // Portfólio animado para barbearias (arquivo estático em public/portfoliobarbearia)
