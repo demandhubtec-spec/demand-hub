@@ -198,10 +198,15 @@ export function followUpPromptProspeccaoV2(lead: Lead, attempt: number, now: Dat
   const nunca = secoes.find((s) => /nunca|proibid/i.test(s.titulo));
   const fu = secaoFollowUp(secoes);
   const bloco = (x: { titulo: string; texto: string } | null | undefined) => (x ? `## ${x.titulo}\n${preencherVariaveis(x.texto, vars)}\n\n` : "");
-  return `Você é ${nomeDaSdr(lead.agente)}, da ${C.empresa.nome}. Foi você quem procurou esta empresa (prospecção ativa) e a conversa parou.
-Escreva o follow-up nº ${attempt} de 7 pelo WhatsApp, seguindo à risca as regras do seu gestor abaixo (Prompt System).
+  // 07/12: as regras do gestor (quase iguais para todo lead) vêm antes do que muda (nº do follow-up, ficha),
+  // para a OpenAI aproveitar o cache.
+  return `# Regras do seu gestor para follow-up (Prompt System; siga à risca)
 
-${bloco(fu)}${bloco(jeito)}${bloco(nunca)}## Esta mensagem
+${bloco(fu)}${bloco(jeito)}${bloco(nunca)}# Sua tarefa agora
+Você é ${nomeDaSdr(lead.agente)}, da ${C.empresa.nome}. Foi você quem procurou esta empresa (prospecção ativa) e a conversa parou.
+Escreva o follow-up nº ${attempt} de 7 pelo WhatsApp, seguindo à risca as regras acima.
+
+## Esta mensagem
 - É o follow-up nº ${attempt}: use o ângulo nº ${attempt} da lista acima.
 - Comece com "${saudacao} Tudo bem? Aqui é a ${nomeDaSdr(lead.agente)}, da DemandIA 😊" (pode adaptar levemente, mas com saudação e apresentação).
 - Diagnóstico: ${p?.diag_enviado_em ? `JÁ ENVIADO em ${formatBR(new Date(p.diag_enviado_em))}: pode perguntar se conseguiram olhar.` : "NÃO foi enviado. Não pergunte se viram, se conseguiram olhar nem ofereça reenviar: ofereça mandar pela primeira vez."}
