@@ -153,7 +153,7 @@ ${REGRAS_DE_ESTILO}
 
 Agora: ${formatBR(now)}`;
 
-  const r = await callLLM({ system, messages: merged, maxTokens: 800 });
+  const r = await callLLM({ system, messages: merged, maxTokens: 800, rotina: "retomadas", leadId: lead.id });
   const texto = aplicarTravasDeTexto(humanizar(r.message.content ?? ""), now);
   // Nunca repete uma frase que já foi mandada nessa conversa
   const ja = new Set(merged.filter((m) => m.role === "assistant").flatMap((m) => String(m.content).split("\n")).map((l) => l.trim().toLowerCase()).filter(Boolean));

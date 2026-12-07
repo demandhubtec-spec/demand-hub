@@ -155,7 +155,7 @@ resumo: 2 ou 3 frases com quem falou, o que disse e o próximo passo. Escreva a 
   ]
     .filter(Boolean)
     .join("\n\n");
-  const r = await callLLM({ system, messages: [{ role: "user", content: conteudo }], maxTokens: 800, json: true });
+  const r = await callLLM({ system, messages: [{ role: "user", content: conteudo }], maxTokens: 800, json: true, rotina: "callface_leitura" });
   let j: Record<string, unknown> = {};
   try {
     j = JSON.parse(r.message.content ?? "{}");

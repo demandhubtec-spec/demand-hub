@@ -56,7 +56,7 @@ Responda só com o texto da mensagem.`;
 }
 
 export async function gerarDirect(lead: LeadPerfil, d: Diagnostico): Promise<string> {
-  const r = await callLLM({ system: comManual(promptDirect(lead, d), "bia"), messages: [{ role: "user", content: "Escreva o Direct." }], maxTokens: 1500 });
+  const r = await callLLM({ system: comManual(promptDirect(lead, d), "bia"), messages: [{ role: "user", content: "Escreva o Direct." }], maxTokens: 1500, rotina: "direct_instagram" });
   return humanizar(r.message.content ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -196,7 +196,7 @@ export async function gerarSite(
   const contexto = melhoria
     ? `\n\nA empresa JÁ TEM site (${extras.site_atual}). Esta prévia é a versão melhorada dele: mais clara, mais moderna, com o WhatsApp em destaque e textos que convertem. Não copie o site atual; escreva melhor.`
     : "";
-  const r = await callLLM({ system: comManual(promptSite(lead), "duda") + contexto + (ajuste ? `\n\nO Kelvin pediu este ajuste na versão anterior: ${ajuste}` : ""), messages: [{ role: "user", content: "Escreva o conteúdo." }], maxTokens: 4000, json: true });
+  const r = await callLLM({ system: comManual(promptSite(lead), "duda") + contexto + (ajuste ? `\n\nO Kelvin pediu este ajuste na versão anterior: ${ajuste}` : ""), messages: [{ role: "user", content: "Escreva o conteúdo." }], maxTokens: 4000, json: true, rotina: "previa_site" });
   const site = montarSite(lead, r.message.content ?? "", tokenAtual || novoToken());
   // Identidade do cliente: logo (guardada e conferida pela IA), cores tiradas dela e fotos do Instagram
   const id = await identidadeDoCliente(site.token, site.empresa, extras.logo, extras.fotos ?? [], extras.cores ?? null).catch(() => ({ logo: null, logo_fundo: "claro" as const, cores: null, fotos: [] as string[] }));

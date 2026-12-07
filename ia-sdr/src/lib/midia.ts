@@ -3,6 +3,7 @@
  * em vez de pedir para escrever. Usa a OpenAI (transcrição e leitura de imagem/PDF).
  */
 import { env } from "./env.ts";
+import { registrarUso, custoTexto } from "./uso-ia.ts";
 
 export interface MidiaRecebida {
   tipo: "audio" | "imagem" | "documento" | "video" | "figurinha";
@@ -31,7 +32,13 @@ async function transcrever(m: MidiaRecebida): Promise<string | null> {
     body: form,
   });
   if (!r.ok) throw new Error(`transcrição ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = (await r.json()) as { text?: string };
+  const j = (await r.json()) as { text?: string; usage?: { type?: string; seconds?: number; input_tokens?: number; output_tokens?: number } };
+  const modelo = process.env.OPENAI_TRANSCRIBE_MODEL || "gpt-4o-mini-transcribe";
+  await registrarUso(
+    j.usage?.type === "duration" && j.usage.seconds != null
+      ? { rotina: "transcricao_audio", modelo, segundosAudio: j.usage.seconds }
+      : { rotina: "transcricao_audio", modelo, uso: { input_tokens: j.usage?.input_tokens, output_tokens: j.usage?.output_tokens } },
+  );
   return j.text?.trim() || null;
 }
 
@@ -51,7 +58,8 @@ async function ler(m: MidiaRecebida, pedido: string): Promise<string | null> {
     }),
   });
   if (!r.ok) throw new Error(`leitura ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+  const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; model?: string; usage?: Parameters<typeof custoTexto>[1] };
+  await registrarUso({ rotina: "leitura_imagem_doc", modelo: j.model ?? (process.env.OPENAI_VISION_MODEL || env.openaiModel), uso: j.usage });
   return j.choices?.[0]?.message?.content?.trim() || null;
 }
 

@@ -38,6 +38,18 @@ export function janelaRetornoCombinado(now: Date): boolean {
   return h >= 8 && h < 20;
 }
 
+/**
+ * 07/12: Playbook e manuais são iguais em todo follow-up. Vindo no começo do prompt, a OpenAI cobra
+ * essa parte com 90% de desconto (cache automático); depois deles vem o que muda por lead.
+ */
+function blocoFixoDoFollowUp(): string {
+  const partes = [
+    playbookAtual() ? `## Playbook comercial (siga sempre)\n${playbookAtual()}` : "",
+    manuaisAtuais("marina") ?? "",
+  ].filter(Boolean);
+  return partes.length ? `${partes.join("\n\n")}\n\n---\n\n` : "";
+}
+
 export async function runFollowUps(now = new Date()) {
   // Sábado de manhã também vale para a prospecção v2 (o filtro fino é por lead, abaixo)
   const comercial = isBusinessTime(now) || horarioProspeccaoV2(now);
@@ -118,7 +130,8 @@ export async function runFollowUps(now = new Date()) {
       }
 
       const attempt = fresh.followup_attempts + 1;
-      const msgs = toChat(hist);
+      // 07/12: o follow-up só precisa do fim da conversa (as travas acima continuam olhando as 30)
+      const msgs = toChat(hist.slice(-16));
       msgs.push({ role: "user", content: `[Sistema: o lead não respondeu. Escreva o follow-up nº ${attempt}.]` });
       // Garante alternância caso a última mensagem já fosse do usuário
       const merged = msgs.reduce<typeof msgs>((acc, m) => {
@@ -130,7 +143,7 @@ export async function runFollowUps(now = new Date()) {
       }, []);
 
       const pedir = async (extra = "") =>
-        humanizar((await callLLM({ system: (v2 ? followUpPromptProspeccaoV2(fresh, attempt, now, prosp) : followUpPrompt(fresh, attempt, MAX, now)) + (playbookAtual() ? `\n\n## Playbook comercial (siga sempre)\n${playbookAtual()}` : "") + (manuaisAtuais("marina") ? `\n\n${manuaisAtuais("marina")}` : "") + extra, messages: merged, maxTokens: 1500 })).message.content ?? "");
+        humanizar((await callLLM({ system: blocoFixoDoFollowUp() + (v2 ? followUpPromptProspeccaoV2(fresh, attempt, now, prosp) : followUpPrompt(fresh, attempt, MAX, now)) + extra, messages: merged, maxTokens: 1500, rotina: "followup", leadId: lead.id })).message.content ?? "");
       // Nunca manda de novo uma frase que a Ana já mandou nessa conversa
       const jaMandou = new Set(merged.filter((m) => m.role === "assistant").flatMap((m) => String(m.content).split("\n")).map((l) => l.trim().toLowerCase()).filter(Boolean));
       // 17/11: 55 follow-ups adiados por "repetido" só porque "Bom dia! 😊" ou "Tudo bem?" já tinham saído antes.

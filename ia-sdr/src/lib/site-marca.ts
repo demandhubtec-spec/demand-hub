@@ -6,6 +6,7 @@
  *  - A paleta do site sai das cores da logo (cor de destaque, tom escuro e tom claro), com contraste garantido.
  */
 import { db } from "./db.ts";
+import { registrarUso, custoTexto } from "./uso-ia.ts";
 import { env } from "./env.ts";
 
 export interface CoresMarca {
@@ -110,7 +111,8 @@ export async function analisarLogo(url: string, empresa: string): Promise<{ e_lo
       signal: AbortSignal.timeout(45_000),
     });
     if (!r.ok) return null;
-    const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+    const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; model?: string; usage?: Parameters<typeof custoTexto>[1] };
+    await registrarUso({ rotina: "analise_logo", modelo: j.model ?? (process.env.OPENAI_VISION_MODEL || env.openaiModel), uso: j.usage });
     const o = JSON.parse(j.choices?.[0]?.message?.content ?? "{}") as { e_logo?: boolean; primaria?: string; secundaria?: string; fundo?: string };
     return { e_logo: !!o.e_logo, primaria: hexValido(o.primaria), secundaria: hexValido(o.secundaria), fundo: o.fundo === "escuro" ? "escuro" : "claro" };
   } catch {

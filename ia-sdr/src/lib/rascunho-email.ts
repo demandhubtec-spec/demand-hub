@@ -46,7 +46,7 @@ Responda SOMENTE com JSON: {"assunto": "...", "texto": "..."}`;
 /** Salva o e-mail no lead, escreve o rascunho e avisa o Kelvin. Nunca envia. */
 export async function rascunhoDoEmailPassado(p: Prospeccao & { place_id: string; email?: string | null }, para: string[], conversa: string) {
   if (!p.email) await db().from("outreach_leads").update({ email: para[0] }).eq("place_id", p.place_id);
-  const r = await callLLM({ system: promptRascunho(p, para, conversa), messages: [{ role: "user", content: "Escreva o e-mail." }], maxTokens: 2500, json: true });
+  const r = await callLLM({ system: promptRascunho(p, para, conversa), messages: [{ role: "user", content: "Escreva o e-mail." }], maxTokens: 2500, json: true, rotina: "rascunho_email" });
   const raw = r.message.content ?? "";
   const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { assunto?: string; texto?: string };
   const assunto = humanizar(j.assunto ?? "").replace(/\n/g, " ") || `${nomeCurto(p.empresa ?? "")} no Google`;

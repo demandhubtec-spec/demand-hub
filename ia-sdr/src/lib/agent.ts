@@ -188,12 +188,16 @@ async function reply(leadId: string) {
           system: promptDemo(agora, demoIni, mensagensDaDemo(hist, demoIni).filter((m) => m.direction === "in").length),
           messages,
           tools: [TOOL_ENCERRAR_DEMO],
+          rotina: "demo_whatsapp",
+          leadId,
         })
       : await callLLM({
           system: systemPrompt(lead, meeting, agora, prospeccao, orientacoes, anuncio, (demoIni ? contextoPosDemo(demoAcabouAgora) : "") + avisoRecusa + avisoEmail),
           messages,
           // encerrar_demo fica na lista para o histórico da virada continuar válido
           tools: demoIni ? [...TOOLS, TOOL_ENCERRAR_DEMO] : TOOLS,
+          rotina: "resposta_whatsapp",
+          leadId,
         });
     const msg = res.message;
     messages.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });

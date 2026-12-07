@@ -3,10 +3,12 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { acessosSeed } from "@/data/seed";
 import { RotinasAutomaticas } from "./RotinasAutomaticas";
+import { CustoIA } from "./CustoIA";
 
 export default function Acessos() {
   return (
     <section>
+      <CustoIA />
       <RotinasAutomaticas />
       <div className="mb-[22px]">
         <div className="text-[20px] font-semibold">Acessos e logins</div>

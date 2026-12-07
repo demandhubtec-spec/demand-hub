@@ -271,7 +271,7 @@ async function diagnosticar1(lead: LeadRita, perfis: Map<string, PerfilInstagram
         : null,
   };
 
-  const r = await callLLM({ system: promptRita(lead, fatos), messages: [{ role: "user", content: "Escreva o diagnóstico." }], maxTokens: 4000, json: true });
+  const r = await callLLM({ system: promptRita(lead, fatos), messages: [{ role: "user", content: "Escreva o diagnóstico." }], maxTokens: 4000, json: true, rotina: "diagnostico_rita" });
   const j = JSON.parse(r.message.content ?? "{}") as Partial<Diagnosticos>;
   const area = (a: AreaDiagnostico | null | undefined, dados?: Record<string, unknown>): AreaDiagnostico | null =>
     a && typeof a.nota === "number"

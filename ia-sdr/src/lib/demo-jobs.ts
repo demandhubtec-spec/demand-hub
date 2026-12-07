@@ -142,6 +142,6 @@ async function escreverRetomada(lead: Lead, agora: Date): Promise<string> {
     else acc.push({ ...m });
     return acc;
   }, []);
-  const r = await callLLM({ system: systemPrompt(lead, meeting, agora, null, orientacoes, anuncio, contextoPosDemo(false)), messages: merged, maxTokens: 800 });
+  const r = await callLLM({ system: systemPrompt(lead, meeting, agora, null, orientacoes, anuncio, contextoPosDemo(false)), messages: merged, maxTokens: 800, rotina: "pos_demo", leadId: lead.id });
   return humanizar(r.message.content ?? "");
 }

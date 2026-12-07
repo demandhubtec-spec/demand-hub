@@ -3,6 +3,7 @@
  * Todas as respostas vêm em JSON e passam pelas regras de marca da DemandIA.
  */
 import { callLLM } from "../llm.ts";
+import { registrarUso, custoTexto } from "../uso-ia.ts";
 import { db } from "../db.ts";
 import { SDR_CONFIG } from "../../config/sdr.ts";
 import type { Formato, Pilar, Vaga } from "./regras.ts";
@@ -40,7 +41,7 @@ function jsonDe<T>(txt: string | null | undefined): T {
 }
 
 async function pedirJson<T>(system: string, pedido: string, maxTokens = 4000): Promise<T> {
-  const r = await callLLM({ system, messages: [{ role: "user", content: pedido }], maxTokens, json: true });
+  const r = await callLLM({ system, messages: [{ role: "user", content: pedido }], maxTokens, json: true, rotina: "estudio" });
   return jsonDe<T>(r.message.content);
 }
 
@@ -278,7 +279,8 @@ async function pedirJsonComImagens<T>(system: string, pedido: string, imagens: s
     }),
   });
   if (!r.ok) throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = (await r.json()) as { choices: { message: { content: string | null } }[] };
+  const j = (await r.json()) as { choices: { message: { content: string | null } }[]; model?: string; usage?: Parameters<typeof custoTexto>[1] };
+  await registrarUso({ rotina: "estudio", modelo: j.model ?? env.openaiModel, uso: j.usage });
   return jsonDe<T>(j.choices[0]?.message?.content);
 }
 

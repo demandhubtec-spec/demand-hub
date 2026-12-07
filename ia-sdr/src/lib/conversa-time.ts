@@ -123,7 +123,7 @@ ${playbookAtual() ? `\nPlaybook comercial (o Kelvin edita no portal):\n${playboo
 ${historico ? `Conversa até aqui:\n${historico}` : "Primeira conversa com ele."}`;
 
   const msgs: ChatMessage[] = [{ role: "user", content: pedido }];
-  const r = await callLLM({ system, messages: msgs, json: true, maxTokens: 1800 });
+  const r = await callLLM({ system, messages: msgs, json: true, maxTokens: 1800, rotina: "conversa_time" });
   const estrutura = lerResposta(r.message.content ?? "") ?? {
     entendi: pedido.slice(0, 200),
     contexto: "",

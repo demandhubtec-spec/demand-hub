@@ -394,7 +394,7 @@ ${historico}`;
   const avisos: string[] = [];
   let resposta = "";
   for (let passo = 0; passo < 8; passo++) {
-    const r = await callLLM({ system, messages: mensagens, tools: FERRAMENTAS_CANAL, maxTokens: 1500 });
+    const r = await callLLM({ system, messages: mensagens, tools: FERRAMENTAS_CANAL, maxTokens: 1500, rotina: "canal_kelvin" });
     const msg = r.message;
     mensagens.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });
     if (!msg.tool_calls?.length) {

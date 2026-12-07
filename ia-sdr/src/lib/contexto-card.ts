@@ -72,7 +72,8 @@ export async function atualizarContextos(): Promise<{ atualizados: number; frios
           .select("direction, content, created_at")
           .eq("lead_id", l.id)
           .order("created_at", { ascending: false })
-          .limit(30);
+          // 07/12: 20 mensagens bastam para ler temperatura e motivo (eram 30; menos tokens por card)
+          .limit(20);
         const hist = (msgs ?? []).reverse();
         const gente = hist.filter((m) => m.direction === "in" && !String(m.content ?? "").startsWith("[resposta automática]"));
         const agora = new Date().toISOString();
@@ -101,6 +102,8 @@ export async function atualizarContextos(): Promise<{ atualizados: number; frios
             messages: [{ role: "user", content: `Empresa: ${l.empresa ?? l.nome ?? "?"}\n\nConversa:\n${texto}` }],
             json: true,
             maxTokens: 1500,
+            rotina: "contexto_card",
+            leadId: l.id,
           });
           const j = JSON.parse(r.message.content ?? "{}") as Partial<ContextoCard>;
           // Encerrado (desqualificado ou pediu para sair) nunca volta como quente ou morno sozinho

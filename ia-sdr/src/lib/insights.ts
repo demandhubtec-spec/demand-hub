@@ -285,7 +285,7 @@ export async function rodarInsights(agora = new Date()): Promise<{ conversas: nu
   let sugeridos: InsightSugerido[] = [];
   if (conversas.length >= 3) {
     const { system, user } = promptInsights({ fases, metas, gargalo, conversas, manuais: manuaisAtuais("gabi", "marina"), playbook });
-    const r = await callLLM({ system, messages: [{ role: "user", content: user }], json: true, maxTokens: 4000 });
+    const r = await callLLM({ system, messages: [{ role: "user", content: user }], json: true, maxTokens: 4000, rotina: "insights_diarios" });
     sugeridos = lerInsights(r.message.content ?? "");
   }
 

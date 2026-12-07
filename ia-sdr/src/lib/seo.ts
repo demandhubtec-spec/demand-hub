@@ -7,6 +7,7 @@
  * Roda pelo relógio do Supabase (/api/cron/seo) e pelos botões do portal (Marketing > SEO e orgânico).
  */
 import { db } from "./db.ts";
+import { registrarUso, custoTexto } from "./uso-ia.ts";
 import { env } from "./env.ts";
 import { accessToken } from "./google.ts";
 
@@ -116,7 +117,14 @@ async function perguntarComBusca(pergunta: string): Promise<RespostaIA> {
     if (r.ok) {
       const j = (await r.json()) as {
         output?: { type: string; content?: { type: string; text?: string; annotations?: { type: string; url?: string; title?: string }[] }[] }[];
+        model?: string;
+        usage?: Parameters<typeof custoTexto>[1];
       };
+      // 07/12: tokens + US$ 0,01 por busca na web (preço da OpenAI)
+      const modelo = j.model ?? body.model;
+      const buscas = (j.output ?? []).filter((o) => o.type === "web_search_call").length;
+      const texto0 = custoTexto(modelo, j.usage).usd;
+      await registrarUso({ rotina: "seo_diario", modelo, uso: j.usage, custoUsd: texto0 == null ? null : texto0 + buscas * 0.01 });
       let texto = "";
       const fontes: { url: string; titulo: string }[] = [];
       for (const o of j.output ?? []) {

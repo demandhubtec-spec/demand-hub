@@ -2,6 +2,7 @@
  * Chamada à API da OpenAI (Chat Completions) com function calling.
  */
 import { env } from "./env.ts";
+import { registrarUso } from "./uso-ia.ts";
 
 export interface Tool {
   name: string;
@@ -32,6 +33,9 @@ export async function callLLM(opts: {
   maxTokens?: number;
   /** Força a resposta em JSON (response_format json_object). */
   json?: boolean;
+  /** 07/12: nome da rotina para o painel de custo (ex.: "followup", "callface_leitura"). */
+  rotina?: string;
+  leadId?: string | null;
 }): Promise<LLMResponse> {
   const body: Record<string, unknown> = {
     model: env.openaiModel,
@@ -54,14 +58,18 @@ export async function callLLM(opts: {
       body: JSON.stringify(body),
     });
     if (res.ok) {
-      const json = (await res.json()) as { choices: LLMResponse[] };
+      const json = (await res.json()) as { choices: LLMResponse[]; model?: string; usage?: Parameters<typeof registrarUso>[0]["uso"] };
+      await registrarUso({ rotina: opts.rotina ?? "outros", modelo: json.model ?? String(body.model), uso: json.usage, leadId: opts.leadId });
       return json.choices[0];
     }
-    if ([429, 500, 502, 503].includes(res.status) && attempt < 2) {
+    const erro = await res.text();
+    // 07/12: sem crédito na OpenAI não adianta tentar de novo (no dia 04/12 isso triplicou os erros)
+    const semCredito = res.status === 429 && /insufficient_quota|credit|billing/i.test(erro);
+    if (!semCredito && [429, 500, 502, 503].includes(res.status) && attempt < 2) {
       await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
       continue;
     }
-    throw new Error(`OpenAI API ${res.status}: ${await res.text()}`);
+    throw new Error(`OpenAI API ${res.status}: ${erro}`);
   }
   throw new Error("OpenAI API: sem resposta");
 }
