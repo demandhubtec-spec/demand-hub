@@ -15,6 +15,8 @@ const SITE = "https://demandhub.com.br";
 /** Página de portfólio da Demand para o segmento (existe uma por segmento; "servicos" é a geral). */
 export function portfolioDoSegmento(nicho: string | null | undefined, empresa?: string | null): string {
   const t = `${nicho ?? ""} ${empresa ?? ""}`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  // 07/12: atacadista e distribuidor vão para a landing do lançamento 2027
+  if (/distribuidor|distribuicao|atacad|atacarejo|importadora/.test(t)) return `${SITE}/atacado`;
   const seg =
     /odonto|dent|clinic|medic|saude|fisio|psico|nutri|endocrin|oftalm|derma|estetic|laborat|consultorio|dra?\b|dr\./.test(t) ? "clinicas"
     : /pizz|restaur|lanch|burger|hamburg|rotisser|confeit|padar|doce|bar\b|bistr|cafe|aliment|marmit|delivery/.test(t) ? "restaurante"

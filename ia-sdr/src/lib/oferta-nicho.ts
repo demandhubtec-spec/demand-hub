@@ -7,7 +7,7 @@
  * Usado na apresentação da Gabi/Marina no WhatsApp ({{oferta}} no Prompt System) e no prompt da ligação.
  */
 
-export type Segmento = "educacao" | "academia" | "clinica" | "estetica" | "alimentacao" | "imobiliaria" | "construtora" | "b2b" | "generico";
+export type Segmento = "educacao" | "academia" | "clinica" | "estetica" | "alimentacao" | "imobiliaria" | "construtora" | "b2b" | "tabacaria" | "generico";
 
 export interface Oferta {
   segmento: Segmento;
@@ -81,12 +81,20 @@ const OFERTAS: Record<Segmento, Omit<Oferta, "segmento">> = {
     pergunta: "Hoje, quanto tempo o comercial leva para falar com um lead que chegou do anúncio?",
   },
   b2b: {
-    dor: "para vender para outras empresas (lojistas, revendas, clientes corporativos), a prospecção é manual, lenta e depende do vendedor ter tempo",
-    promessa: "prospecção ativa com IA: encontrar os clientes certos (lojistas, revendas, empresas), abordar por WhatsApp e ligação, qualificar e marcar na agenda do vendedor, com tudo registrado e acompanhado no sistema",
+    dor: "a carteira de lojistas e revendas é cuidada na mão: cliente que comprava e parou ninguém liga, o vendedor só atende quem chama, e prospectar cliente novo depende do vendedor ter tempo",
+    promessa: "vender mais para a própria carteira e abrir clientes novos com IA: reativar quem parou de comprar, avisar a carteira de novidade e reposição, prospectar lojistas e revendas por WhatsApp e ligação, e marcar na agenda do vendedor, com tudo registrado e acompanhado no sistema",
     chamada:
-      "Quem vende para outras empresas sabe: prospectar lojista e cliente novo na mão é lento e depende do vendedor ter tempo.\n\nA gente faz prospecção ativa com IA: encontra os clientes certos, aborda por WhatsApp e por ligação, qualifica e já marca na agenda do vendedor, com tudo registrado e acompanhado no sistema. Mais cliente novo sem aumentar o time.",
-    reuniao: "prospecção ativa com IA: como a gente encontraria e abordaria novos clientes de vocês, com a IA ligando e mandando mensagem ao vivo",
-    pergunta: "Hoje, como vocês encontram e abordam novos clientes: o vendedor liga e visita, ou já tem algum processo?",
+      "Muito atacadista conta que a carteira fica parada: o lojista que comprava e sumiu ninguém liga, e o vendedor só atende quem chama.\n\nA gente cuida disso com IA: reativa quem parou de comprar, avisa a carteira de novidade e reposição, e prospecta lojista novo por WhatsApp e ligação, já marcando na agenda do vendedor e registrando tudo no sistema. Mais pedido da carteira e cliente novo sem aumentar o time.",
+    reuniao: "como vender mais para a carteira que vocês já têm e abrir lojistas novos: a IA reativando um cliente parado e prospectando um lojista ao vivo, com tudo no sistema",
+    pergunta: "Hoje, quando um lojista para de comprar, alguém percebe e liga para ele, ou só quando ele volta sozinho?",
+  },
+  tabacaria: {
+    dor: "o cliente pergunta no Instagram ou no WhatsApp se tem tal essência, seda ou acessório e quanto custa, e sem resposta rápida compra em outra loja ou na internet; e como anúncio de tabacaria é restrito nas redes, a loja depende de quem já é cliente voltar",
+    promessa: "atender todo cliente na hora com um atendente no WhatsApp que conhece o catálogo, aparecer melhor no Google para quem procura tabacaria perto, e ter a lista de clientes para chamar de volta quando chega novidade ou reposição",
+    chamada:
+      "Muita tabacaria conta que o cliente pergunta no Instagram se tem tal essência ou acessório e, se ninguém responde rápido, compra em outra loja ou na internet. E como anúncio de tabacaria é restrito nas redes, quem já é cliente vale ouro.\n\nA gente cuida das três pontas: aparecer para quem procura tabacaria perto no Google, um atendente no WhatsApp que responde preço e estoque na hora, e a lista de clientes para chamar de volta quando chega novidade. Mais venda sem depender de anúncio.",
+    reuniao: "como vender mais sem depender de anúncio: o atendente respondendo um cliente sobre um produto ao vivo e a lista de clientes recebendo a novidade da semana",
+    pergunta: "Hoje, quando alguém pergunta no Instagram se vocês têm um produto, quem responde e em quanto tempo?",
   },
   generico: {
     dor: "a empresa perde cliente porque demora para responder no WhatsApp e faz na mão o que podia rodar sozinho",
@@ -107,6 +115,7 @@ export function segmentoDoLead(nicho: string | null | undefined, empresa?: strin
   if (/academia|crossfit|cross fit|pilates|muscula|funcional|fitness|\bgym\b|est[uú]dio de treino|box de/.test(n)) return "academia";
   if (/construtora|incorporadora|loteament|empreendimento/.test(n)) return "construtora";
   if (/distribuidor|atacad|revenda|representa[cç][aã]o|importador|fornecedor|ind[uú]stria|f[aá]brica|b2b/.test(n)) return "b2b";
+  if (/tabacaria|head ?shop|headshop|tabaco|charutaria|narguil|arguile|smoke ?shop|grow ?shop/.test(n)) return "tabacaria";
   if (/imob|corretor/.test(n)) return "imobiliaria";
   if (RE_ALIM.test(n)) return "alimentacao";
   if (/est[eé]tic|depila|harmoniza|laser|biomedic/.test(n)) return "estetica";

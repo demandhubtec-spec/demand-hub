@@ -18,6 +18,10 @@ import { buscarNoGoogle, chamadasDoMes, googlePlacesKey, LIMITE_MES, leadsDaBusc
 export interface NichoAuto {
   nicho: string;
   termos: string[];
+  /** 07/12: cidades próprias do nicho (ex.: atacado no estado todo). Sem isso, usa as cidades gerais. */
+  cidades?: string[];
+  /** 07/12: peso do nicho na ordem das buscas (padrão 1). Atacado 30 e tabacaria 20 vêm na frente de quem tem 3. */
+  peso?: number;
 }
 
 /** Filtros da coleta: quem não passa nem entra na fila. */
@@ -57,8 +61,29 @@ const spDiaSemana = (d = new Date()) =>
 
 /** Todas as buscas possíveis, na ordem em que são usadas: cada termo de cada nicho, cidade por cidade. */
 export function todasAsBuscas(cidades: string[], nichos: NichoAuto[], uf = ""): { termo: string; cidade: string; nicho: string }[] {
-  const out: { termo: string; cidade: string; nicho: string }[] = [];
-  for (const cidade of cidades) for (const n of nichos) for (const t of n.termos) out.push({ termo: `${t} ${cidade}${uf ? ` ${uf}` : ""}`, cidade, nicho: n.nicho });
+  type Busca = { termo: string; cidade: string; nicho: string };
+  const temPeso = nichos.some((n) => n.peso || n.cidades?.length);
+  if (!temPeso) {
+    // Jeito antigo (sem peso nem cidades por nicho): cidade por cidade, todos os nichos
+    const out: Busca[] = [];
+    for (const cidade of cidades) for (const n of nichos) for (const t of n.termos) out.push({ termo: `${t} ${cidade}${uf ? ` ${uf}` : ""}`, cidade, nicho: n.nicho });
+    return out;
+  }
+  // 07/12: cada nicho tem sua lista (cidade a cidade, termo a termo) e elas se intercalam pelo peso:
+  // a cada passo sai a busca do nicho mais atrasado em relação ao peso dele; quem acaba sai da roda.
+  const listas = nichos.map((n) => {
+    const cs = n.cidades?.length ? n.cidades : cidades;
+    const l: Busca[] = [];
+    for (const cidade of cs) for (const t of n.termos) l.push({ termo: `${t} ${cidade}${uf ? ` ${uf}` : ""}`, cidade, nicho: n.nicho });
+    return { peso: Math.max(0.01, n.peso ?? 1), l, i: 0 };
+  });
+  const out: Busca[] = [];
+  const total = listas.reduce((a, x) => a + x.l.length, 0);
+  while (out.length < total) {
+    const vivos = listas.filter((x) => x.i < x.l.length);
+    const prox = vivos.sort((a, b) => a.i / a.peso - b.i / b.peso)[0];
+    out.push(prox.l[prox.i++]);
+  }
   return out;
 }
 
@@ -178,7 +203,7 @@ export function nichoNaRotacao(nicho: string | null | undefined, placeId?: strin
   if (/pet\b|pet shop|veterin|advoca|advogad|jur[ií]dic|evento|festa|ar.?condicionado|climatiza|refrigera[cç]|piscina/.test(n)) return false;
   if (String(placeId ?? "").startsWith("ig_") && !n) return true;
   if (/col[eé]gio|escola infantil|educa[cç][aã]o infantil|creche|ber[cç][aá]rio/.test(n)) return false;
-  return /aliment|restaur|hamburg|burger|pizz|lanch|caf[eé]|confeit|doce|salgad|marmit|delivery|gastronom|food|cl[ií]nic|m[eé]dic|odont|dent|endocrin|est[eé]tic|harmoniza|dermat|nutri|fisio|psic|sa[uú]de|educa[cç]|faculdade|curso|t[eé]cnic|idioma|ingl[eê]s|academia|crossfit|pilates|fitness|imobili|im[oó]veis|construtora|incorporadora|distribuidora|atacad|tabacaria|head ?shop/.test(n);
+  return /aliment|restaur|hamburg|burger|pizz|lanch|caf[eé]|confeit|doce|salgad|marmit|delivery|gastronom|food|cl[ií]nic|m[eé]dic|odont|dent|endocrin|est[eé]tic|harmoniza|dermat|nutri|fisio|psic|sa[uú]de|educa[cç]|faculdade|curso|t[eé]cnic|idioma|ingl[eê]s|academia|crossfit|pilates|fitness|imobili|im[oó]veis|construtora|incorporadora|distribuidora|distribuidor|distribui[cç][aã]o|atacad|ind[uú]stria|importadora|tabacaria|head ?shop|headshop|tabaco|charutaria|narguil|grow ?shop/.test(n);
 }
 
 async function gastoDoMes(): Promise<{ gasto: number; teto: number }> {

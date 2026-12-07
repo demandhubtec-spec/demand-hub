@@ -349,20 +349,24 @@ const EVO_TOKEN_GABI = Deno.env.get("EVOLUTION_INSTANCE_TOKEN") || "";
  * E entra o ICP: clínica com estrutura (não consultório de um profissional só, nem hospital/laboratório/rede) e
  * alimentação com movimento (Google com avaliações ou Instagram com seguidores).
  */
-type Segmento = "saude" | "restaurante" | "educacao" | "academia" | "imobiliaria" | "construtora" | "b2b";
+type Segmento = "saude" | "restaurante" | "educacao" | "academia" | "imobiliaria" | "construtora" | "b2b" | "tabacaria";
 // 28/11 (Kelvin): nichos foco = alimentação, clínicas, educação (faculdades, cursos profissionalizantes, técnicos e
 // idiomas; sem escola regular), academias (CrossFit e Pilates), imobiliárias, construtoras e B2B (distribuidoras).
 // Eventos, ar-condicionado, piscina, advocacia e pet ficam fora. Quando um segmento não tem fila, os outros seguem.
 // Dezembro (28/11, Kelvin): foco em alimentação, educação e academias (matrícula e "projeto verão" para janeiro);
 // clínica está saturada no fim do ano. O restante fica com uma fatia pequena.
-const MIX: Record<Segmento, number> = { restaurante: 0.3, educacao: 0.25, academia: 0.25, saude: 0.05, imobiliaria: 0.05, construtora: 0.05, b2b: 0.05 };
+// 07/12 (Kelvin): atacado na frente para o lançamento 2027 (atacadistas e distribuidores de qualquer categoria),
+// tabacaria/head shop no varejo como segmento próprio, depois academias e educação; alimentação e o resto menores.
+const MIX: Record<Segmento, number> = { b2b: 0.3, tabacaria: 0.2, academia: 0.15, educacao: 0.15, restaurante: 0.1, construtora: 0.04, saude: 0.03, imobiliaria: 0.03 };
 const RE_FORA = /pet\b|pet shop|veterin|advoca|advogad|jur[ií]dic|evento|buffet infantil|festa|ar.?condicionado|climatiza|refrigera[cç]|piscina/;
 const RE_ESCOLA_REGULAR = /col[eé]gio|escola infantil|educa[cç][aã]o infantil|ber[cç][aá]rio|creche|ensino fundamental|escola municipal|escola estadual|e\.?e\.?\s/;
 const RE_EDUCACAO = /faculdade|universit|centro universit|curso|escola t[eé]cnica|ensino t[eé]cnico|t[eé]cnico em|profissionalizante|idioma|ingl[eê]s|english|espanhol|language|wizard|fisk|ccaa|\bcna\b|microlins|preparat[oó]rio|pr[eé].?vestibular|concurso|p[oó]s.?gradua|ead\b|educa[cç]/;
 const RE_ACADEMIA = /academia|crossfit|cross fit|\bbox\b|pilates|fitness|\bgym\b|muscula[cç]|treinamento funcional|studio fit|personal/;
 const RE_IMOB = /imobili|im[oó]veis|corretor|corretora de im/;
 const RE_CONSTRUTORA = /construtora|incorporadora|loteamento|empreendimento|constru[cç][aã]o civil/;
-const RE_B2B = /distribuidora|distribui[cç][aã]o|atacad|atacarejo|tabacaria|head ?shop|tabaco|fornecedor|ind[uú]stria|importadora|representa[cç][oõ]es/;
+const RE_B2B = /distribuidora|distribuidor|distribui[cç][aã]o|atacad|atacarejo|fornecedor|ind[uú]stria|importadora|representa[cç][oõ]es/;
+// 07/12: tabacaria e head shop de varejo (loja). Distribuidora/atacado de tabacaria cai no B2B antes.
+const RE_TABACARIA = /tabacaria|head ?shop|headshop|tabaco|charutaria|narguil|arguile|smoke ?shop|growshop|grow shop/;
 function segmentoDoLead(l: { place_id?: string | null; nicho?: string | null; empresa?: string | null; avaliacoes?: number | null; observacoes?: string | null }): Segmento | "fora" {
   const ig = String(l.place_id ?? "").startsWith("ig_");
   // Google: nicho da coleta e nome. Lista do Instagram: nicho e nome (lá o nicho às vezes vem vazio)
@@ -370,6 +374,7 @@ function segmentoDoLead(l: { place_id?: string | null; nicho?: string | null; em
   if (RE_FORA.test(n)) return "fora";
   let seg: Segmento | null = null;
   if (RE_B2B.test(n)) seg = "b2b";
+  else if (RE_TABACARIA.test(n)) seg = "tabacaria";
   else if (/aliment|restaur|hamburg|burger|pizz|lanch|caf[eé]|confeit|doce|salgad|marmit|delivery|gastronom|food|a[cç]a[ií]|gelat|sorvet|churras|espetaria|coxinha/.test(n)) seg = "restaurante";
   else if (/cl[ií]nic|m[eé]dic|odont|dent|endocrin|est[eé]tic|harmoniza|depila|dermat|nutri|fisio|psic|sa[uú]de/.test(n)) seg = "saude";
   else if (RE_EDUCACAO.test(n) && !RE_ESCOLA_REGULAR.test(n)) seg = "educacao";
@@ -420,7 +425,7 @@ function dentroDoIcp(seg: Segmento, l: { empresa?: string | null; avaliacoes?: n
     return av === null || av >= 30;
   }
   // Distribuidora e construtora quase não têm avaliação no Google: não filtra por isso
-  if (seg === "construtora" || seg === "b2b") return true;
+  if (seg === "construtora" || seg === "b2b" || seg === "tabacaria") return true;
   if (seg === "imobiliaria") return av === null || av >= 5;
   if (ig) {
     const m = String(l.observacoes ?? "").match(/([0-9]+(?:[.,][0-9]+)?)\s*(mil)?\s*seguidores/i);

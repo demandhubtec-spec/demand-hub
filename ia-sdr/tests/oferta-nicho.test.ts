@@ -14,6 +14,8 @@ test("segmento do lead", () => {
   assert.equal(segmentoDoLead("Imobiliária"), "imobiliaria");
   assert.equal(segmentoDoLead("Construtora"), "construtora");
   assert.equal(segmentoDoLead("Distribuidora", "Distribuidora de tabacaria e headshop"), "b2b");
+  assert.equal(segmentoDoLead("Tabacaria / Head Shop", "Smoke Store Campinas"), "tabacaria");
+  assert.equal(segmentoDoLead("Atacado - Bebidas"), "b2b");
   assert.equal(segmentoDoLead("Casa de verão"), "generico");
 });
 

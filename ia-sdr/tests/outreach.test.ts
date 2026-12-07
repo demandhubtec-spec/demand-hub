@@ -395,7 +395,7 @@ test("conversa: pega o e-mail que a recepção passou", () => {
   assert.deepEqual(emailsNoTexto("Bom dia, tudo bem?"), []);
 });
 
-import { leadsDosItens, nichoDoTermo, proximasBuscas } from "../src/lib/auto.ts";
+import { leadsDosItens, nichoDoTermo, proximasBuscas, todasAsBuscas } from "../src/lib/auto.ts";
 test("automática: buscas em rodízio por cidade e termo, dando a volta", () => {
   const nichos = [{ nicho: "Odontologia", termos: ["dentista"] }, { nicho: "Advocacia", termos: ["advogado"] }];
   const a = proximasBuscas(["Itu", "Salto"], nichos, 0, 3);
@@ -478,4 +478,16 @@ test("04/11: boas-vindas de robô fora dos 90s e 'não temos interesse' de gente
   assert.equal(auto("Olá, Ana! Obrigada pelo contato, mas no momento não temos interesse nesse tipo de serviço.", 30), false);
   assert.equal(auto("Bom dia!!! Não tenho interesse", 30), false);
   assert.equal(auto("Sim", 30), false);
+});
+
+test("07/12: buscas intercaladas pelo peso, com cidades por nicho", () => {
+  const nichos = [
+    { nicho: "Atacado", termos: ["atacadista"], cidades: ["São Paulo", "Campinas", "Sorocaba", "Ribeirão Preto"], peso: 3 },
+    { nicho: "Academia", termos: ["academia"], peso: 1 },
+  ];
+  const t = todasAsBuscas(["Indaiatuba", "Itu"], nichos, "SP");
+  assert.equal(t.length, 6);
+  assert.deepEqual(t.slice(0, 4).map((b) => b.nicho), ["Atacado", "Academia", "Atacado", "Atacado"]);
+  assert.equal(t.filter((b) => b.nicho === "Academia").map((b) => b.cidade).join(","), "Indaiatuba,Itu");
+  assert.equal(t[0].termo, "atacadista São Paulo SP");
 });
