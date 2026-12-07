@@ -34,7 +34,8 @@ select
   sum(tokens_cache) as tokens_cache,
   sum(tokens_saida) as tokens_saida,
   round(sum(coalesce(custo_usd, 0)), 4) as custo_usd,
-  round(sum(coalesce(custo_usd, 0) * coalesce(cotacao_brl, 0)), 2) as custo_brl,
+  -- sem cotação na chamada: usa a última gravada
+  round(sum(coalesce(custo_usd, 0) * coalesce(cotacao_brl, (select u.cotacao_brl from public.ia_uso u where u.cotacao_brl is not null order by u.id desc limit 1), 0)), 2) as custo_brl,
   count(*) filter (where custo_usd is null) as sem_preco
 from public.ia_uso
 group by 1, 2;

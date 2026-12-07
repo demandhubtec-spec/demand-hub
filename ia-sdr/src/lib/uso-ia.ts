@@ -44,20 +44,27 @@ export function custoTexto(modelo: string, uso: UsoOpenAI | null | undefined): {
   return { entrada, cache, saida, usd };
 }
 
-// Dólar comercial (AwesomeAPI), guardado por 6 h. Sem cotação: USD_BRL da Vercel; sem isso, fica null.
+// Dólar comercial, guardado por 6 h. Tenta duas fontes gratuitas; sem nenhuma, USD_BRL da Vercel; sem isso, null
+// (o painel usa então a última cotação gravada).
 let cotacao: { valor: number; em: number } | null = null;
+const FONTES_DOLAR: { url: string; ler: (j: any) => unknown }[] = [
+  { url: "https://economia.awesomeapi.com.br/json/last/USD-BRL", ler: (j) => j?.USDBRL?.bid },
+  { url: "https://open.er-api.com/v6/latest/USD", ler: (j) => j?.rates?.BRL },
+];
 async function dolarHoje(): Promise<number | null> {
   if (cotacao && Date.now() - cotacao.em < 6 * 3600_000) return cotacao.valor;
-  try {
-    const r = await fetch("https://economia.awesomeapi.com.br/json/last/USD-BRL", { signal: AbortSignal.timeout(4000) });
-    const j = (await r.json()) as { USDBRL?: { bid?: string } };
-    const v = Number(j.USDBRL?.bid);
-    if (Number.isFinite(v) && v > 1 && v < 20) {
-      cotacao = { valor: v, em: Date.now() };
-      return v;
+  for (const f of FONTES_DOLAR) {
+    try {
+      const r = await fetch(f.url, { signal: AbortSignal.timeout(4000), headers: { "User-Agent": "demandia-sdr" } });
+      if (!r.ok) continue;
+      const v = Number(f.ler(await r.json()));
+      if (Number.isFinite(v) && v > 1 && v < 20) {
+        cotacao = { valor: v, em: Date.now() };
+        return v;
+      }
+    } catch {
+      // tenta a próxima
     }
-  } catch {
-    // segue para o reserva
   }
   const reserva = Number(process.env.USD_BRL);
   return cotacao?.valor ?? (Number.isFinite(reserva) && reserva > 0 ? reserva : null);
