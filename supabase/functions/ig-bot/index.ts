@@ -1680,7 +1680,18 @@ async function consultar(m, cfg) {
   let comentarios = 0, mensagens = 0;
   const desde = await banco.config("consulta_desde") ?? agora;
   for (const mediaId of (await midiasParaConsultar(cfg))){
-    for (const c of (await ig.comentarios(mediaId))){
+    // Um post apagado (ou sem permissão) não pode travar a leitura dos outros posts.
+    let lista = [];
+    try {
+      lista = await ig.comentarios(mediaId);
+    } catch (e) {
+      await banco.log("erro", "consulta: post ignorado", {
+        media_id: mediaId,
+        erro: String(e).slice(0, 300)
+      });
+      continue;
+    }
+    for (const c of lista){
       const ev = comentarioDaApi(c, mediaId, agora);
       if (!ev || ev.criadoEm < desde) continue;
       await m.comentario(ev);
