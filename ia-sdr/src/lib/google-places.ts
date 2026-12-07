@@ -7,6 +7,7 @@
  * mês (GOOGLE_PLACES_MAX_MES, padrão 900) para nunca passar da cota grátis.
  */
 import { db } from "./db.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 export const googlePlacesKey = () => process.env.GOOGLE_PLACES_KEY || "";
 export const LIMITE_MES = () => Number(process.env.GOOGLE_PLACES_MAX_MES || 900);
@@ -106,6 +107,7 @@ export async function buscarNoGoogle(termo: string, paginas = 3): Promise<{ luga
   let token: string | undefined;
   let chamadas = 0;
   for (let i = 0; i < paginas; i++) {
+    await exigirIaLigada("google_places");
     const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": CAMPOS },

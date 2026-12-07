@@ -3,6 +3,7 @@
  */
 import { env } from "./env.ts";
 import { registrarUso } from "./uso-ia.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 export interface Tool {
   name: string;
@@ -37,6 +38,7 @@ export async function callLLM(opts: {
   rotina?: string;
   leadId?: string | null;
 }): Promise<LLMResponse> {
+  await exigirIaLigada(opts.rotina);
   const body: Record<string, unknown> = {
     model: env.openaiModel,
     messages: [{ role: "system", content: opts.system }, ...opts.messages],

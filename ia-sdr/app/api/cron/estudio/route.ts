@@ -8,6 +8,7 @@ import { env } from "@/src/lib/env.ts";
 import { db } from "@/src/lib/db.ts";
 import { estudioTick } from "@/src/lib/estudio/agentes.ts";
 import { rodarLeoComVez } from "@/src/lib/leo.ts";
+import { iaLigada, respostaDesligada } from "@/src/lib/ia-controle.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -16,6 +17,8 @@ async function handler(req: Request) {
   if (req.headers.get("authorization") !== `Bearer ${env.cronSecret}`) {
     return new Response("unauthorized", { status: 401 });
   }
+  // 07/12: chave geral da IA no portal; desligada, o relógio não roda nada
+  if (!(await iaLigada())) return respostaDesligada();
   // Léo a cada minuto, em paralelo com o Estúdio (cada um com a sua vez)
   const leo = rodarLeoComVez().catch((e) => ({ error: String((e as Error)?.message ?? e).slice(0, 200) }));
   const { data: vez, error } = await db().rpc("estudio_pegar_vez", { segundos: 290 });

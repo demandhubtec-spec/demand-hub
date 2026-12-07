@@ -631,6 +631,9 @@ async function followUpDoLead(cfg: any, lead: any, _hoje: number): Promise<Recor
 Deno.serve(async (req) => {
   if (CRON_SECRET && req.headers.get("x-cron-secret") !== CRON_SECRET)
     return new Response("unauthorized", { status: 401 });
+  // 07/12 (Kelvin): chave geral da IA no portal. Desligada, a prospecção não manda nada.
+  const { data: ctl } = await sb.from("ia_controle").select("ligado").eq("id", 1).maybeSingle();
+  if (ctl && ctl.ligado === false) return Response.json({ ok: true, skip: "ia_desligada" });
   const out: any = {};
   const { data: cfg } = await sb.from("outreach_config").select("*").eq("id", 1).single();
   out.replies = await detectReplies(cfg);

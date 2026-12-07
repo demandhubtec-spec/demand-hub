@@ -7,6 +7,7 @@ import { registrarUso, custoTexto } from "../uso-ia.ts";
 import { db } from "../db.ts";
 import { SDR_CONFIG } from "../../config/sdr.ts";
 import type { Formato, Pilar, Vaga } from "./regras.ts";
+import { exigirIaLigada } from "../ia-controle.ts";
 
 export const REGRAS_DE_MARCA = `## Regras de marca da ${SDR_CONFIG.empresa.nome} (valem para tudo que você escreve)
 - Fale direto com o dono do negócio (clínicas de estética, odontologia, academias e serviços locais). Venda faturamento, agenda cheia e tempo de volta, nunca "leads".
@@ -41,6 +42,7 @@ function jsonDe<T>(txt: string | null | undefined): T {
 }
 
 async function pedirJson<T>(system: string, pedido: string, maxTokens = 4000): Promise<T> {
+  await exigirIaLigada("estudio");
   const r = await callLLM({ system, messages: [{ role: "user", content: pedido }], maxTokens, json: true, rotina: "estudio" });
   return jsonDe<T>(r.message.content);
 }
@@ -251,6 +253,7 @@ export function contextoDaMarca(marca: Marca | null | undefined, perfil: PerfilP
 
 /** Chamada com imagens (visão), para o time estudar o visual dos nossos posts. */
 async function pedirJsonComImagens<T>(system: string, pedido: string, imagens: string[], maxTokens = 3000): Promise<T> {
+  await exigirIaLigada("estudio");
   const { env } = await import("../env.ts");
   // O CDN do Instagram não deixa a OpenAI baixar a imagem: baixamos aqui e mandamos o arquivo junto
   const embutidas = (

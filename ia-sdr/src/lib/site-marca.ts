@@ -8,6 +8,7 @@
 import { db } from "./db.ts";
 import { registrarUso, custoTexto } from "./uso-ia.ts";
 import { env } from "./env.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 export interface CoresMarca {
   cor: string; // destaque (botões, detalhes)
@@ -87,6 +88,7 @@ export function pareceLogo(url: string | null | undefined): boolean {
 
 /** A IA olha a imagem: é a logo da empresa? Quais as duas cores principais da marca? */
 export async function analisarLogo(url: string, empresa: string): Promise<{ e_logo: boolean; primaria: string | null; secundaria: string | null; fundo: "claro" | "escuro" } | null> {
+  await exigirIaLigada("site_marca");
   try {
     const r = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",

@@ -5,6 +5,7 @@
 import { db } from "@/src/lib/db.ts";
 import { env } from "@/src/lib/env.ts";
 import { rodarAuto } from "@/src/lib/auto.ts";
+import { iaLigada } from "@/src/lib/ia-controle.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
     const { data: perfil } = await db().from("perfis").select("papel").eq("id", u.user.id).maybeSingle();
     if (perfil?.papel !== "dono") return json({ error: "forbidden" }, 403);
   }
+  if (!(await iaLigada())) return json({ ok: true, desligado: "IA desligada no portal: a coleta não rodou" });
   const body = (await req.json().catch(() => ({}))) as { forcar?: boolean };
   try {
     return json({ ok: true, ...(await rodarAuto({ forcar: !porCron && !!body.forcar })) });

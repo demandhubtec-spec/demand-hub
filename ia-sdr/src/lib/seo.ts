@@ -10,6 +10,7 @@ import { db } from "./db.ts";
 import { registrarUso, custoTexto } from "./uso-ia.ts";
 import { env } from "./env.ts";
 import { accessToken } from "./google.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 const SITE_PADRAO = "https://demandhub.com.br/";
 const MARCA = /demand\s*-?\s*ia\b|demandhub|demand\s+hub/i;
@@ -98,6 +99,7 @@ interface RespostaIA {
 
 /** Pergunta ao modelo da OpenAI com busca na web ligada (o mais parecido com o ChatGPT de verdade). */
 async function perguntarComBusca(pergunta: string): Promise<RespostaIA> {
+  await exigirIaLigada("seo");
   const body = {
     model: process.env.SEO_IA_MODEL || env.openaiModel,
     tools: [{ type: "web_search", user_location: { type: "approximate", country: "BR", city: "Campinas", region: "São Paulo" } }],

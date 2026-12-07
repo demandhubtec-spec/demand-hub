@@ -4,6 +4,7 @@
  */
 import { env } from "./env.ts";
 import { registrarUso, custoTexto } from "./uso-ia.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 export interface MidiaRecebida {
   tipo: "audio" | "imagem" | "documento" | "video" | "figurinha";
@@ -20,6 +21,7 @@ function limpo(b64: string) {
 }
 
 async function transcrever(m: MidiaRecebida): Promise<string | null> {
+  await exigirIaLigada("midia");
   const buf = Buffer.from(limpo(m.base64), "base64");
   const ext = m.mimetype.includes("mpeg") ? "mp3" : m.mimetype.includes("mp4") ? "m4a" : m.mimetype.includes("webm") ? "webm" : "ogg"; // webm: áudio gravado no portal
   const form = new FormData();
@@ -43,6 +45,7 @@ async function transcrever(m: MidiaRecebida): Promise<string | null> {
 }
 
 async function ler(m: MidiaRecebida, pedido: string): Promise<string | null> {
+  await exigirIaLigada("midia");
   const dado = `data:${m.mimetype.split(";")[0]};base64,${limpo(m.base64)}`;
   const parte =
     m.tipo === "documento"

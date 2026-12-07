@@ -19,6 +19,7 @@
  * (telefone comercial, bio e link da bio). Cada número é conferido no WhatsApp sem mandar mensagem.
  * Quem já conversou com a gente (mesmo número) também não entra: vira follow-up, não primeiro contato.
  */
+import { exigirIaLigada } from "./ia-controle.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
 import { baixar } from "./enriquecer.ts";
@@ -87,6 +88,7 @@ const apifyToken = () => process.env.APIFY_TOKEN || "";
 
 async function apify<T>(caminho: string, init?: RequestInit): Promise<T> {
   const sep = caminho.includes("?") ? "&" : "?";
+  await exigirIaLigada("apify_leo");
   const r = await fetch(`${APIFY}${caminho}${sep}token=${apifyToken()}`, { ...init, signal: AbortSignal.timeout(30_000) });
   if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return (await r.json()) as T;

@@ -19,6 +19,7 @@ import { gerarSite, semSiteProprio } from "./extras.ts";
 import { guardarImagem } from "./site-marca.ts";
 import { diagnosticar, type Concorrente, type LeadPerfil } from "./diagnostico-perfil.ts";
 import { carregarPlaybook, manuaisAtuais, playbookAtual } from "./playbook.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 const APIFY = "https://api.apify.com/v2";
 const ATOR_INSTAGRAM = "apify~instagram-profile-scraper";
@@ -151,6 +152,7 @@ export function lerPerfil(p: any): PerfilInstagram {
 export async function perfisInstagram(usuarios: string[]): Promise<{ perfis: PerfilInstagram[]; custo: number }> {
   const token = process.env.APIFY_TOKEN;
   if (!token || !usuarios.length) return { perfis: [], custo: 0 };
+  await exigirIaLigada("apify_instagram");
   const r = await fetch(`${APIFY}/acts/${ATOR_INSTAGRAM}/runs?token=${token}&waitForFinish=120`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

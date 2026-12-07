@@ -19,6 +19,7 @@ import { runRecadosPendentes } from "@/src/lib/recado-ligacao.ts";
 import { conferirAgendaConectada } from "@/src/lib/google.ts";
 import { atualizarContextos } from "@/src/lib/contexto-card.ts";
 import { runScoreLeads } from "@/src/lib/score-job.ts";
+import { iaLigada, respostaDesligada } from "@/src/lib/ia-controle.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -27,6 +28,8 @@ async function handler(req: Request) {
   if (req.headers.get("authorization") !== `Bearer ${env.cronSecret}`) {
     return new Response("unauthorized", { status: 401 });
   }
+  // 07/12: chave geral da IA no portal; desligada, o relógio não roda nada
+  if (!(await iaLigada())) return respostaDesligada();
   // Cada etapa tem limite de tempo e erro próprio: uma etapa travada ou com erro não derruba as outras
   // (antes, um erro nos lembretes parava o relógio inteiro e o Léo nunca rodava).
   const etapa = <T,>(fn: () => Promise<T>, ms: number) =>

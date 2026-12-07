@@ -14,6 +14,7 @@ import { db } from "./db.ts";
 import { env } from "./env.ts";
 import { sendText } from "./evolution.ts";
 import { buscarNoGoogle, chamadasDoMes, googlePlacesKey, LIMITE_MES, leadsDaBusca } from "./google-places.ts";
+import { exigirIaLigada } from "./ia-controle.ts";
 
 export interface NichoAuto {
   nicho: string;
@@ -163,6 +164,7 @@ export function leadsDosItens(itens: any[], nichos: NichoAuto[], buscas?: { term
 
 async function apify<T>(caminho: string, init?: RequestInit): Promise<T> {
   const sep = caminho.includes("?") ? "&" : "?";
+  await exigirIaLigada("apify_coleta");
   const r = await fetch(`${APIFY}${caminho}${sep}token=${apifyToken()}`, init);
   if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return (await r.json()) as T;

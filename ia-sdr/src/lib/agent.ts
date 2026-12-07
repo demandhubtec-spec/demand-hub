@@ -2,6 +2,7 @@
  * O "cérebro" da IA SDR: monta o contexto, chama o modelo (OpenAI) com as ferramentas,
  * executa as ferramentas e envia a resposta pelo WhatsApp.
  */
+import { IaDesligadaError } from "./ia-controle.ts";
 import { humanizar } from "./estilo.ts";
 import { isBlocked } from "./bloqueio.ts";
 import { SDR_CONFIG } from "../config/sdr.ts";
@@ -71,6 +72,11 @@ export async function handleInbound(leadId: string, messageId: string) {
       if ((await latestInboundId(leadId)) === before) break;
     }
   } catch (e) {
+    // 07/12: chave geral da IA desligada no portal: não responde, só registra (sem aviso nem nova tentativa)
+    if (e instanceof IaDesligadaError) {
+      await logEvent(leadId, "ia_desligada", { motivo: "chave geral desligada no portal" }).catch(() => null);
+      return;
+    }
     // A resposta não saiu: registra e avisa o Kelvin no canal, para ninguém ficar sem resposta
     const erro = String((e as Error)?.message ?? e).slice(0, 300);
     console.error("Ana não conseguiu responder", leadId, erro);

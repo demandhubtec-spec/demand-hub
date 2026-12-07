@@ -11,6 +11,7 @@
  */
 import { env } from "../env.ts";
 import type { Copy, CopyCarrossel, CopyReels } from "./ia.ts";
+import { exigirIaLigada } from "../ia-controle.ts";
 
 /** retrato 2:3 (foto cheia), paisagem 3:2 (foto na moldura), vertical (reels), recorte (pessoa em PNG sem fundo, na frente do título). */
 export type Formato = "retrato" | "paisagem" | "vertical" | "recorte";
@@ -159,6 +160,7 @@ export async function gerarFoto(cena: string, formato: Formato = "retrato", refe
 }
 
 async function gerarFotoCom(modelo: string, cena: string, formato: Formato, referencias: Blob[], pronto?: string): Promise<string> {
+  await exigirIaLigada("estudio_fotos");
   // Chave só das fotos (conta do Kelvin na OpenAI), se estiver na Vercel; senão a chave de sempre
   const h = { Authorization: `Bearer ${process.env.OPENAI_IMAGE_KEY || env.openaiKey}` };
   if (formato === "recorte") {

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Menu, Search, Sun, Moon, Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ChaveIA } from "./ChaveIA";
 
 interface TopbarProps {
   title: string;
@@ -53,6 +54,7 @@ export function Topbar({ title, onOpenMobile, theme, onToggleTheme }: TopbarProp
         ))}
       </nav>
       <div className="flex-1" />
+      <ChaveIA />
       <div className="hidden w-[300px] items-center gap-2 rounded-[8px] border border-border bg-surface px-3 py-2 text-muted transition-[border-color,box-shadow] focus-within:border-primary-bright focus-within:ring-4 focus-within:ring-primary-bright/15 lg:flex">
         <Search className="h-[15px] w-[15px] shrink-0" />
         <input
