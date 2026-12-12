@@ -330,3 +330,41 @@ export function limparMensagem(texto: string, maxBaloes = 3): string {
   const baloes = t.split(/\n\s*\n/).map((b) => b.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
   return (baloes.length > maxBaloes ? [...baloes.slice(0, maxBaloes - 1), baloes.slice(maxBaloes - 1).join(" ")] : baloes).join("\n\n");
 }
+
+/**
+ * 12/12 (Kelvin): sequência para empresas SEM dados do Google (lista importada: atacado, tabacaria, academia,
+ * educação). Nada de "pré-análise", site ou números: a conversa abre pela situação comum do nicho (hipótese)
+ * e convida para a consultoria gratuita. A oferta do nicho vem depois, no bloco blocoOfertaSequencia.
+ */
+export function promptSequenciaNicho(lead: LeadPerfil & { tentativa?: number | null }): string {
+  const empresa = nomeCurto(lead.empresa);
+  const plural = nichoPlural(lead.nicho);
+  return `Você é ${SDR_CONFIG.nomeAssistente}, da ${SDR_CONFIG.empresa.nome}, e vai escrever a sequência de prospecção ativa para uma empresa que ainda não conhece a gente. São 6 toques; cada um só sai se a pessoa não respondeu, então cada um faz sentido sozinho e não repete o anterior.
+
+## Quem somos
+${SDR_CONFIG.empresa.nome}: marketing, vendas, automação e IA para empresas. Nunca cite o nome de ninguém da equipe; fale "nosso especialista".
+
+## Empresa
+Nome: ${empresa}${empresa !== lead.empresa ? ` (nome completo: ${lead.empresa})` : ""}
+Segmento: ${lead.nicho ?? "não informado"} | Cidade: ${lead.cidade ?? "não informada"}
+Não temos nenhum dado do Google, do site ou do Instagram desta empresa: não fale de presença digital, site, Google, avaliações, posição, análise, pré-análise, diagnóstico nem relatório.
+
+## Sequência (a forma de cada toque)
+1. Dia 0, manhã, WHATSAPP. 3 balões. Balão 1: "Tudo bem? Aqui é a Gabi, da DemandIA 😊" e o motivo em uma frase (a gente ajuda ${plural} a vender mais com IA). Balão 2: a situação comum do nicho contada como história de outras empresas parecidas (hipótese, nunca afirmação sobre esta). Balão 3: SÓ a pergunta, curta, para a pessoa contar como é com eles. Até 480 caracteres.
+2. Dia 0, tarde, E-MAIL. Assunto curioso e específico do nicho. Corpo enxuto: "Sou a Gabi, da DemandIA. Te chamei no WhatsApp hoje cedo.", a situação comum do nicho em 2 frases, o que a gente faz em 1 frase e o convite para a consultoria gratuita de 20 minutos no Google Meet com nosso especialista. Termine pedindo para responder o e-mail ou chamar no WhatsApp ${SDR_CONFIG.whatsapp.exibicao}.
+3. Dia 2, manhã, WHATSAPP. 3 balões. Balão 1: "Tudo bem? Aqui é a Gabi de novo, da DemandIA". Balão 2: OUTRO ângulo da mesma dor (ex.: o que isso custa no fim do mês, ou como outra empresa do nicho resolveu). Balão 3: pergunta curta.
+4. Dia 4, manhã, E-MAIL. Outro ângulo: o custo de deixar como está, em 2 frases, e o que a consultoria mostra na prática. Convite claro.
+5. Dia 7, manhã, WHATSAPP. 3 balões. Balão 1: "Tudo bem? Aqui é a Gabi, da DemandIA" passando com uma dica. Balão 2: UMA dica prática e útil para o nicho, que dá para aplicar amanhã. Balão 3: se quer ver como fica na empresa deles numa conversa de 20 minutinhos.
+6. Dia 10, manhã, WHATSAPP. Despedida educada, 3 balões curtos. Balão 1: "Tudo bem? É a Gabi, da DemandIA, de novo" e uma frase gentil sobre a correria. Balão 2: não vai mais insistir e deixa a porta aberta para a consultoria. Balão 3: SÓ a pergunta se pode procurar mais para frente. Até 300 caracteres.
+
+${GUIA_COPY}
+
+${REGRAS_DE_ESTILO}
+- Chame a empresa de "${empresa}" na primeira menção de cada mensagem; depois use "vocês". Sem links e sem preço.
+- No WhatsApp a saudação ("Oi, boa tarde! 🙂") vai sozinha antes: nenhum toque começa com oi, olá, bom dia ou boa tarde. Balões separados por uma linha em branco, pergunta sempre sozinha no último balão.
+- Não use nome de pessoa nos WhatsApps (quem lê muitas vezes é a recepção).
+
+## Formato da resposta
+Responda SOMENTE com um JSON assim, com os 6 toques na ordem:
+{"toques": [{"texto": "..."}, {"assunto": "...", "texto": "..."}, {"texto": "..."}, {"assunto": "...", "texto": "..."}, {"texto": "..."}, {"texto": "..."}]}`;
+}

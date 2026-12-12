@@ -20,6 +20,7 @@ import {
   problemasDaSequencia,
   promptRevisaoSequencia,
   promptSequencia,
+  promptSequenciaNicho,
   type Concorrente,
   type LeadPerfil,
   type Toque,
@@ -97,7 +98,11 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
   // 12/12: oferta do nicho + dor como hipótese + consultoria (sem "diagnóstico"); vai por último para mandar
   const temGoogle = !!((lead as { avaliacoes?: number | null }).avaliacoes || (lead as { nota?: number | null }).nota || (lead as { posicao_busca?: number | null }).posicao_busca);
   const oferta = "\n\n" + blocoOfertaSequencia(lead.nicho, lead.empresa, temGoogle);
-  const system = comPlaybook(promptSequencia(lead, diag), "bia") + textoDoRelatorio(lead) + contextoInstagram(lead) + jaFalamos(lead) + oferta;
+  const system = temGoogle
+    ? comPlaybook(promptSequencia(lead, diag), "bia") + textoDoRelatorio(lead) + contextoInstagram(lead) + jaFalamos(lead) + oferta
+    : comPlaybook(promptSequenciaNicho(lead), "bia") + jaFalamos(lead) + oferta;
+  // Sem dados do Google, o revisor não recebe o diagnóstico (que diria "sem site" por falta de dado)
+  const diagRev: typeof diag = temGoogle ? diag : { posicao: null, pontos_fortes: [], oportunidades: [], dados: { avaliacoes: null, nota: null, site: true, instagram: true, fotos: null } };
   const pedir = async (extra = "") => {
     const res = await callLLM({
       system,
@@ -112,7 +117,7 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
 
   // 2ª etapa: revisor de copy (SPIN, gatilhos, sem repetição, sem cara de IA)
   const revisada = await callLLM({
-    system: comPlaybook(promptRevisaoSequencia(lead, diag, rascunho), "rui") + oferta,
+    system: comPlaybook(promptRevisaoSequencia(lead, diagRev, rascunho), "rui") + oferta,
     messages: [{ role: "user", content: "Revise e devolva a versão final." }],
     maxTokens: 6000,
     json: true,
