@@ -504,3 +504,10 @@ test("12/12: chave da IA com janela programada e exceções", async () => {
   assert.equal(await iaLigada("sequencia_ana"), true);
   _definirCache(undefined);
 });
+
+test("12/12: tira saudação repetida do WhatsApp da sequência", async () => {
+  const { semSaudacao } = await import("../src/lib/diagnostico-perfil.ts");
+  assert.equal(semSaudacao("Oi, tudo bem? Tudo bem? Aqui é a Gabi"), "Tudo bem? Aqui é a Gabi");
+  assert.equal(semSaudacao("Oi, boa tarde! 🙂 Tudo bem? Aqui é a Gabi"), "Tudo bem? Aqui é a Gabi");
+  assert.equal(semSaudacao("Tudo bem? Aqui é a Gabi"), "Tudo bem? Aqui é a Gabi");
+});

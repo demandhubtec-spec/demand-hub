@@ -244,6 +244,16 @@ Diagnóstico: ${JSON.stringify(d)}`;
 }
 
 /** Junta a resposta da IA com a cadência, já limpando o texto. */
+/**
+ * 12/12: a saudação ("Oi, boa tarde! 🙂") já vai sozinha antes de cada WhatsApp. Se a IA escrever outra,
+ * tira ("Oi, tudo bem? Tudo bem?" vira "Tudo bem?").
+ */
+export function semSaudacao(texto: string): string {
+  let t = texto.replace(/^\s*(oi|olá|ola|bom dia|boa tarde|boa noite)\b[^\n?!.]*[?!.]?\s*(🙂|😊|👋)?\s*/i, "");
+  t = t.replace(/^(tudo bem\?\s*){2,}/i, "Tudo bem? ");
+  return t.trim();
+}
+
 export function montarSequencia(resposta: string): Toque[] {
   const m = resposta.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("a IA não devolveu a sequência");
@@ -252,7 +262,7 @@ export function montarSequencia(resposta: string): Toque[] {
   if (toques.length < CADENCIA.length) throw new Error(`a IA devolveu ${toques.length} toques`);
   return CADENCIA.map((p, n) => {
     const t = toques[n] ?? {};
-    const texto = p.canal === "whatsapp" ? separarEmBaloes(limparMensagem(t.texto ?? "", 3)) : humanizar(t.texto ?? "");
+    const texto = p.canal === "whatsapp" ? separarEmBaloes(limparMensagem(semSaudacao(t.texto ?? ""), 3)) : humanizar(t.texto ?? "");
     if (!texto) throw new Error(`toque ${n + 1} veio vazio`);
     const toque: Toque = { n, ...p, texto };
     if (p.canal === "email") toque.assunto = humanizar(t.assunto ?? "").replace(/\n/g, " ") || "Perfil no Google";
