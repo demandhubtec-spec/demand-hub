@@ -15,6 +15,7 @@ import { db } from "@/src/lib/db.ts";
 import { blocoOfertaSequencia } from "@/src/lib/oferta-nicho.ts";
 import { callLLM } from "@/src/lib/llm.ts";
 import {
+  CADENCIA,
   diagnosticar,
   montarSequencia,
   problemasDaSequencia,
@@ -113,7 +114,9 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
     });
     return montarSequencia(res.message.content ?? "");
   };
-  const rascunho = await pedir();
+  // 12/12: às vezes a IA devolve menos toques; tenta de novo (até 2x) lembrando que são ${CADENCIA.length}
+  const lembrete = ` IMPORTANTE: devolva EXATAMENTE ${CADENCIA.length} toques no JSON, na ordem (WhatsApp, e-mail, WhatsApp, e-mail, WhatsApp, WhatsApp), nenhum vazio.`;
+  const rascunho = await pedir().catch(() => pedir(lembrete)).catch(() => pedir(lembrete));
 
   // 2ª etapa: revisor de copy (SPIN, gatilhos, sem repetição, sem cara de IA)
   const revisada = await callLLM({
