@@ -632,8 +632,10 @@ Deno.serve(async (req) => {
   if (CRON_SECRET && req.headers.get("x-cron-secret") !== CRON_SECRET)
     return new Response("unauthorized", { status: 401 });
   // 07/12 (Kelvin): chave geral da IA no portal. Desligada, a prospecção não manda nada.
-  const { data: ctl } = await sb.from("ia_controle").select("ligado").eq("id", 1).maybeSingle();
-  if (ctl && ctl.ligado === false) return Response.json({ ok: true, skip: "ia_desligada" });
+  // 12/12: ou dentro da janela programada (ex.: só a segunda-feira).
+  const { data: ctl } = await sb.from("ia_controle").select("ligado, janela_inicio, janela_fim").eq("id", 1).maybeSingle();
+  const naJanela = !!(ctl?.janela_inicio && ctl?.janela_fim && Date.now() >= Date.parse(ctl.janela_inicio) && Date.now() < Date.parse(ctl.janela_fim));
+  if (ctl && ctl.ligado === false && !naJanela) return Response.json({ ok: true, skip: "ia_desligada" });
   const out: any = {};
   const { data: cfg } = await sb.from("outreach_config").select("*").eq("id", 1).single();
   out.replies = await detectReplies(cfg);

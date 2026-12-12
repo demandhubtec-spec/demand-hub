@@ -491,3 +491,16 @@ test("07/12: buscas intercaladas pelo peso, com cidades por nicho", () => {
   assert.equal(t.filter((b) => b.nicho === "Academia").map((b) => b.cidade).join(","), "Indaiatuba,Itu");
   assert.equal(t[0].termo, "atacadista São Paulo SP");
 });
+
+test("12/12: chave da IA com janela programada e exceções", async () => {
+  const { estaLigada, iaLigada, _definirCache } = await import("../src/lib/ia-controle.ts");
+  const base = { ligado: false, janela_inicio: "2026-12-14T11:30:00Z", janela_fim: "2026-12-14T22:00:00Z", excecoes: ["sequencia_ana"] };
+  assert.equal(estaLigada(base, new Date("2026-12-14T12:00:00Z")), true);
+  assert.equal(estaLigada(base, new Date("2026-12-13T12:00:00Z")), false);
+  assert.equal(estaLigada({ ...base, ligado: true }, new Date("2026-12-13T12:00:00Z")), true);
+  _definirCache({ ...base, janela_inicio: null, janela_fim: null });
+  assert.equal(await iaLigada(), false);
+  assert.equal(await iaLigada("followup"), false);
+  assert.equal(await iaLigada("sequencia_ana"), true);
+  _definirCache(undefined);
+});

@@ -15,31 +15,52 @@ export class IaDesligadaError extends Error {
   }
 }
 
-let cache: { ligada: boolean; em: number } | null = null;
+type Estado = { ligado: boolean; janela_inicio: string | null; janela_fim: string | null; excecoes: string[] | null };
+let cache: { estado: Estado | null; em: number } | null = null;
 
-export async function iaLigada(): Promise<boolean> {
-  if (cache && Date.now() - cache.em < 20_000) return cache.ligada;
+async function lerEstado(): Promise<Estado | null> {
+  if (cache && Date.now() - cache.em < 20_000) return cache.estado;
   try {
-    const { data, error } = await db().from("ia_controle").select("ligado").eq("id", 1).maybeSingle();
+    const { data, error } = await db().from("ia_controle").select("ligado, janela_inicio, janela_fim, excecoes").eq("id", 1).maybeSingle();
     if (error) throw error;
-    const ligada = (data as { ligado?: boolean } | null)?.ligado !== false;
-    cache = { ligada, em: Date.now() };
-    return ligada;
+    cache = { estado: (data as Estado | null) ?? null, em: Date.now() };
+    return cache.estado;
   } catch (e) {
     console.warn("[ia-controle] não consegui ler a chave; seguindo como ligada:", (e as Error)?.message ?? e);
-    return true;
+    return null;
   }
+}
+
+/** Ligada = chave ligada, ou agora dentro da janela programada (12/12: ex. só a segunda-feira inteira). */
+export function estaLigada(e: Estado | null, agora = new Date()): boolean {
+  if (!e) return true;
+  if (e.ligado !== false) return true;
+  if (e.janela_inicio && e.janela_fim) {
+    const t = agora.getTime();
+    if (t >= new Date(e.janela_inicio).getTime() && t < new Date(e.janela_fim).getTime()) return true;
+  }
+  return false;
+}
+
+/**
+ * A IA pode rodar? Sem rotina: só se estiver ligada (ou na janela). Com rotina: também se a rotina estiver
+ * nas exceções (12/12: ex. só a Ana escrevendo as sequências, com o resto desligado).
+ */
+export async function iaLigada(rotina?: string): Promise<boolean> {
+  const e = await lerEstado();
+  if (estaLigada(e)) return true;
+  return !!rotina && !!e?.excecoes?.includes(rotina);
 }
 
 /** Barra a chamada paga quando a chave está desligada. */
 export async function exigirIaLigada(rotina?: string): Promise<void> {
-  if (!(await iaLigada())) throw new IaDesligadaError(rotina);
+  if (!(await iaLigada(rotina))) throw new IaDesligadaError(rotina);
 }
 
 /** Resposta padrão dos relógios quando a chave está desligada. */
 export const respostaDesligada = () => Response.json({ ok: true, desligado: "IA desligada no portal: nada rodou" });
 
 /** Só para testes. */
-export function _definirCache(ligada: boolean | null) {
-  cache = ligada === null ? null : { ligada, em: Date.now() };
+export function _definirCache(estado: Estado | null | undefined) {
+  cache = estado === undefined ? null : { estado, em: Date.now() };
 }

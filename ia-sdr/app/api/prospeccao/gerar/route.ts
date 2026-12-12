@@ -100,6 +100,7 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
       messages: [{ role: "user", content: `Escreva a sequência.${extra}` }],
       maxTokens: 6000,
       json: true,
+      rotina: "sequencia_ana",
     });
     return montarSequencia(res.message.content ?? "");
   };
@@ -111,6 +112,7 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
     messages: [{ role: "user", content: "Revise e devolva a versão final." }],
     maxTokens: 6000,
     json: true,
+    rotina: "sequencia_ana",
   })
     .then((r) => montarSequencia(r.message.content ?? ""))
     .catch(() => rascunho);
