@@ -12,6 +12,7 @@
  * monta a prévia de site grátis que a Ana pode oferecer.
  */
 import { db } from "@/src/lib/db.ts";
+import { blocoOfertaSequencia } from "@/src/lib/oferta-nicho.ts";
 import { callLLM } from "@/src/lib/llm.ts";
 import {
   diagnosticar,
@@ -93,7 +94,10 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
     const manual = manuaisAtuais(quem);
     return `${t}${pb ? `\n\n## Playbook comercial do Kelvin (siga sempre)\n${pb}` : ""}${manual ? `\n\n${manual}` : ""}`;
   };
-  const system = comPlaybook(promptSequencia(lead, diag), "bia") + textoDoRelatorio(lead) + contextoInstagram(lead) + jaFalamos(lead);
+  // 12/12: oferta do nicho + dor como hipótese + consultoria (sem "diagnóstico"); vai por último para mandar
+  const temGoogle = !!((lead as { avaliacoes?: number | null }).avaliacoes || (lead as { nota?: number | null }).nota || (lead as { posicao_busca?: number | null }).posicao_busca);
+  const oferta = "\n\n" + blocoOfertaSequencia(lead.nicho, lead.empresa, temGoogle);
+  const system = comPlaybook(promptSequencia(lead, diag), "bia") + textoDoRelatorio(lead) + contextoInstagram(lead) + jaFalamos(lead) + oferta;
   const pedir = async (extra = "") => {
     const res = await callLLM({
       system,
@@ -108,7 +112,7 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
 
   // 2ª etapa: revisor de copy (SPIN, gatilhos, sem repetição, sem cara de IA)
   const revisada = await callLLM({
-    system: comPlaybook(promptRevisaoSequencia(lead, diag, rascunho), "rui"),
+    system: comPlaybook(promptRevisaoSequencia(lead, diag, rascunho), "rui") + oferta,
     messages: [{ role: "user", content: "Revise e devolva a versão final." }],
     maxTokens: 6000,
     json: true,

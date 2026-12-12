@@ -137,3 +137,27 @@ export function ofertaEmTexto(o: Oferta): string {
     `Pergunta para a pessoa contar a dor com as palavras dela: "${o.pergunta}"`,
   ].join("\n");
 }
+
+/**
+ * 12/12 (Kelvin): bloco que manda na sequência de prospecção (Ana): a oferta do nicho, a dor como hipótese
+ * e a consultoria gratuita no lugar do "diagnóstico". Vai no fim do prompt, então vence as formas antigas.
+ */
+export function blocoOfertaSequencia(nicho: string | null | undefined, empresa?: string | null, temDadosGoogle = true): string {
+  const o = ofertaDoNicho(nicho, empresa);
+  return `## Oferta deste nicho e regras desta campanha (estas regras mandam sobre tudo o que está acima)
+Segmento: ${o.segmento}
+- Situação comum do nicho (use como HISTÓRIA de outras empresas parecidas, nunca como afirmação sobre esta): ${o.dor}
+- O que a gente faz: ${o.promessa}
+- Abertura de referência para o 1º WhatsApp (adapte, não copie igual): ${o.chamada.replace(/\n+/g, " ")}
+- Pergunta de referência: ${o.pergunta}
+- O que mostramos na conversa: ${o.reuniao}
+
+Regras:
+1. A dor é HIPÓTESE. Nunca afirme que esta empresa tem um problema ("vocês estão perdendo", "o site de vocês não..."). Conte como acontece com outras empresas do nicho e PERGUNTE se acontece com eles.
+2. NÃO ofereça nem prometa "diagnóstico", "análise", "raio-x" ou relatório. Onde as formas acima falam em diagnóstico ou análise, troque pela consultoria 100% gratuita de 20 minutos no Google Meet com nosso especialista, mostrando na prática como resolver isso no nicho deles.
+3. O objetivo de todos os toques é a conversa começar e, depois, marcar essa consultoria. Sem preço e sem link.${
+    temDadosGoogle
+      ? ""
+      : "\n4. Não temos dados reais do Google desta empresa (posição, nota, avaliações, site): não cite nenhum número nem fale de posição no Google. Fale do nicho e da situação comum."
+  }`;
+}
