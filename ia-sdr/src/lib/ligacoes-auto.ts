@@ -11,6 +11,7 @@
 import { db, logEvent } from "./db.ts";
 import { isBlocked } from "./bloqueio.ts";
 import { toLocal } from "./time.ts";
+import { avisarKelvin } from "./canal.ts";
 
 const ENDPOINT = "https://api.callface.io/webhooks/events/create-contact";
 
@@ -157,6 +158,15 @@ export async function runLigacoesAuto(now = new Date()) {
     await db().from("ligacoes_auto_config").update({ ultimo_dia: hoje }).eq("id", 1);
     montados = await montarFilaDoDia(cfg, now);
     await logEvent(null, "ligacoes_auto_fila", { dia: hoje, contatos: montados });
+    // 14/12: o Kelvin acompanha pelo WhatsApp
+    const { data: hojeFila } = await db().from("ligacoes_auto_fila").select("nome, metadata").gte("ligar_em", new Date(now.getTime() - 60e3).toISOString()).eq("status", "agendado").limit(30);
+    const nomes = ((hojeFila ?? []) as { nome: string | null; metadata: { empresa?: string } }[]).map((x) => x.metadata?.empresa || x.nome || "?");
+    await avisarKelvin(
+      montados
+        ? `📞 Ligações automáticas começaram: a Gabi vai ligar para ${montados} mornos/quentes hoje (um a cada ~5 min).\n${nomes.slice(0, 20).join(", ")}`
+        : "📞 Ligações automáticas: hoje não há mornos/quentes para ligar.",
+      "gabi",
+    ).catch(() => null);
   }
   const l = toLocal(now);
   if (l.h < 8 || l.h >= 19 || l.dow === 0) return { montados, enviados: 0, skipped: "fora do horário de ligação" };
