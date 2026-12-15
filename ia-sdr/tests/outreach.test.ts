@@ -571,3 +571,10 @@ test("14/12: relatório do dia às 12h30 e 18h, uma vez cada", async () => {
   assert.equal(qualRelatorio(new Date("2026-12-16T15:31:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, "meio"); // outro dia
   assert.equal(qualRelatorio(new Date("2026-12-20T15:31:00Z"), {}).tipo, null); // domingo
 });
+
+test("14/12: fechamento do dia às 20h30", async () => {
+  const { qualRelatorio } = await import("../src/lib/relatorio-dia.ts");
+  assert.equal(qualRelatorio(new Date("2026-12-15T23:20:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, null); // 20h20
+  assert.equal(qualRelatorio(new Date("2026-12-15T23:31:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, "fecho"); // 20h31
+  assert.equal(qualRelatorio(new Date("2026-12-15T23:41:00Z"), { dia: "2026-12-15", meio: true, fim: true, fecho: true }).tipo, null);
+});

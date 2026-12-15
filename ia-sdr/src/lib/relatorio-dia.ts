@@ -1,5 +1,6 @@
 /**
- * Relatório do dia no WhatsApp do Kelvin (14/12/2026, pedido dele): às 12h30 (parcial) e às 18h (geral do dia),
+ * Relatório do dia no WhatsApp do Kelvin (14/12/2026, pedido dele): às 12h30 (parcial), às 18h (geral do dia)
+ * e às 20h30 (fechamento, com o que já está pronto para o dia seguinte),
  * de segunda a sábado. Ligações da Gabi (Callface) e WhatsApp da Gabi e da Marina (1º contatos, follow-ups,
  * respostas, quem esquentou e reuniões). Vai pelo canal de avisos (avisarKelvin). Roda no relógio de 10 min.
  */
@@ -11,13 +12,17 @@ const KEY = "relatorio_dia";
 type Sdr = "gabi" | "marina";
 
 /** Qual relatório toca agora (null = nenhum). */
-export function qualRelatorio(now: Date, enviado: { dia?: string; meio?: boolean; fim?: boolean }): { tipo: "meio" | "fim" | null; dia: string } {
+type Tipo = "meio" | "fim" | "fecho";
+type Enviado = { dia?: string; meio?: boolean; fim?: boolean; fecho?: boolean };
+
+export function qualRelatorio(now: Date, enviado: Enviado): { tipo: Tipo | null; dia: string } {
   const l = toLocal(now);
   const dia = `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
   if (l.dow === 0) return { tipo: null, dia };
-  const ja = enviado.dia === dia ? enviado : {};
+  const ja: Enviado = enviado.dia === dia ? enviado : {};
   const min = l.h * 60 + l.min;
-  if (min >= 18 * 60 && min < 21 * 60 && !ja.fim) return { tipo: "fim", dia };
+  if (min >= 20 * 60 + 30 && min < 23 * 60 && !ja.fecho) return { tipo: "fecho", dia };
+  if (min >= 18 * 60 && min < 20 * 60 + 30 && !ja.fim) return { tipo: "fim", dia };
   if (min >= 12 * 60 + 30 && min < 18 * 60 && !ja.meio) return { tipo: "meio", dia };
   return { tipo: null, dia };
 }
@@ -33,7 +38,7 @@ const ROT: Record<string, string> = {
   pediu_para_nao_ligar: "pediu para não ligar",
 };
 
-export async function montarRelatorio(now: Date, tipo: "meio" | "fim"): Promise<string> {
+export async function montarRelatorio(now: Date, tipo: Tipo): Promise<string> {
   const l = toLocal(now);
   // início do dia em Brasília (UTC-3)
   const inicio = new Date(Date.UTC(l.y, l.m - 1, l.d, 3, 0, 0)).toISOString();
@@ -94,7 +99,7 @@ export async function montarRelatorio(now: Date, tipo: "meio" | "fim"): Promise<
 
   const hora = `${String(l.h).padStart(2, "0")}h${String(l.min).padStart(2, "0")}`;
   return [
-    tipo === "meio" ? `📊 *Relatório parcial · ${l.d}/${l.m} até ${hora}*` : `📊 *Relatório do dia · ${l.d}/${l.m}*`,
+    tipo === "meio" ? `📊 *Relatório parcial · ${l.d}/${l.m} até ${hora}*` : tipo === "fim" ? `📊 *Relatório do dia · ${l.d}/${l.m} (18h)*` : `🌙 *Fechamento do dia · ${l.d}/${l.m}*`,
     "",
     "📞 *Ligações da Gabi (Callface)*",
     `• enviadas para ligar: ${filaArr.filter((x) => x.status === "enviado").length}${filaArr.some((x) => x.status === "erro") ? ` · com erro: ${filaArr.filter((x) => x.status === "erro").length}` : ""}${filaArr.some((x) => x.status === "agendado") ? ` · ainda na fila: ${filaArr.filter((x) => x.status === "agendado").length}` : ""}`,
@@ -107,12 +112,39 @@ export async function montarRelatorio(now: Date, tipo: "meio" | "fim"): Promise<
     resumo("marina"),
     "",
     `📅 Reuniões marcadas hoje: ${reun.length}${reun.length ? ` (${reun.map((x) => nomeLead.get(x.lead_id) ?? "?").join(", ")})` : ""}`,
+    ...(tipo === "fecho" ? ["", await proximoDia(now)] : []),
   ].join("\n");
+}
+
+/** Fechamento: o que já está pronto para o dia seguinte (tudo roda sozinho). */
+async function proximoDia(now: Date): Promise<string> {
+  const l = toLocal(now);
+  const amanhaFim = new Date(Date.UTC(l.y, l.m - 1, l.d + 2, 3, 0, 0)).toISOString();
+  const amanhaIni = new Date(Date.UTC(l.y, l.m - 1, l.d + 1, 3, 0, 0)).toISOString();
+  const [fu, fila, env, cfg, cfgLig] = await Promise.all([
+    db().from("sdr_leads").select("id", { count: "exact", head: true }).lt("next_followup_at", amanhaFim).eq("ai_paused", false).is("lixeira_em", null),
+    db().from("outreach_leads").select("place_id", { count: "exact", head: true }).eq("msg_status", "aprovada").eq("wa_status", "pendente"),
+    db().from("envios_agendados").select("id", { count: "exact", head: true }).eq("status", "agendado").gte("enviar_em", amanhaIni).lt("enviar_em", amanhaFim),
+    db().from("outreach_config").select("wa_daily_cap, marina_daily_cap, followup_daily_cap").eq("id", 1).maybeSingle(),
+    db().from("ligacoes_auto_config").select("ligado, hora, max_dia, token").eq("id", 1).maybeSingle(),
+  ]);
+  const c = (cfg.data ?? {}) as { wa_daily_cap?: number; marina_daily_cap?: number; followup_daily_cap?: number };
+  const lg = (cfgLig.data ?? {}) as { ligado?: boolean; hora?: string; max_dia?: number; token?: string | null };
+  const amanhaDow = new Date(Date.UTC(l.y, l.m - 1, l.d + 1)).getUTCDay();
+  const ligaAmanha = lg.ligado && lg.token && amanhaDow >= 1 && amanhaDow <= 5;
+  return [
+    "🔜 *Amanhã (roda sozinho)*",
+    `• 1º contatos: até ${(c.wa_daily_cap ?? 0) + (c.marina_daily_cap ?? 0)} (Gabi ${c.wa_daily_cap ?? 0} + Marina ${c.marina_daily_cap ?? 0}) · fila de aprovados: ${fila.count ?? 0}`,
+    `• follow-ups vencendo: ${fu.count ?? 0} (saem até ${c.followup_daily_cap ?? 40} por dia)`,
+    `• mensagens programadas: ${env.count ?? 0}`,
+    ligaAmanha ? `• ligações automáticas da Gabi: às ${lg.hora}, até ${lg.max_dia} mornos/quentes` : "• ligações automáticas: não rodam amanhã",
+    (fila.count ?? 0) < 60 ? "⚠️ A fila de aprovados está acabando: aprove mais leads em Prospecção › Aprovação." : null,
+  ].filter(Boolean).join("\n");
 }
 
 export async function runRelatorioDia(now = new Date()) {
   const { data } = await db().from("sdr_integrations").select("value").eq("key", KEY).maybeSingle();
-  const enviado = ((data?.value ?? {}) as { dia?: string; meio?: boolean; fim?: boolean });
+  const enviado = (data?.value ?? {}) as Enviado;
   const { tipo, dia } = qualRelatorio(now, enviado);
   if (!tipo) return { skipped: "fora do horário" };
   const novo = { ...(enviado.dia === dia ? enviado : {}), dia, [tipo]: true };
