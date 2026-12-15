@@ -48,7 +48,7 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
     .not("phone", "is", null)
     .limit(300);
   const candidatos = ((leads ?? []) as { id: string; phone: string; nome: string | null; empresa: string | null; temperatura: string; temperatura_motivo: string | null; status: string | null }[])
-    .filter((l) => !["perdido", "descartado", "opt_out", "sem_interesse"].includes(l.status ?? "") && !isBlocked(l.phone));
+    .filter((l) => !["perdido", "descartado", "opt_out", "sem_interesse", "em_proposta", "cliente"].includes(l.status ?? "") && !isBlocked(l.phone));
   if (!candidatos.length) return 0;
   const ids = candidatos.map((l) => l.id);
   const desde = new Date(now.getTime() - 3 * 864e5).toISOString();
