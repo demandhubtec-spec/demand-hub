@@ -560,3 +560,14 @@ test("14/12: histórico da ligação sem nome do Kelvin e sem 'diagnóstico'", a
   assert.match(t, /consultoria gratuita/);
   assert.match(t, /20 minutos/);
 });
+
+test("14/12: relatório do dia às 12h30 e 18h, uma vez cada", async () => {
+  const { qualRelatorio } = await import("../src/lib/relatorio-dia.ts");
+  assert.equal(qualRelatorio(new Date("2026-12-15T15:20:00Z"), {}).tipo, null); // 12h20
+  assert.equal(qualRelatorio(new Date("2026-12-15T15:31:00Z"), {}).tipo, "meio"); // 12h31
+  assert.equal(qualRelatorio(new Date("2026-12-15T15:41:00Z"), { dia: "2026-12-15", meio: true }).tipo, null);
+  assert.equal(qualRelatorio(new Date("2026-12-15T21:01:00Z"), { dia: "2026-12-15", meio: true }).tipo, "fim"); // 18h01
+  assert.equal(qualRelatorio(new Date("2026-12-15T21:11:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, null);
+  assert.equal(qualRelatorio(new Date("2026-12-16T15:31:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, "meio"); // outro dia
+  assert.equal(qualRelatorio(new Date("2026-12-20T15:31:00Z"), {}).tipo, null); // domingo
+});
