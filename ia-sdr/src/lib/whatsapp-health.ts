@@ -123,7 +123,7 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
 
   // Servidor lento ou fora: não mexe em nada, só registra (sem aviso).
   if (status.unreachable) {
-    await logEvent(null, "whatsapp_lento", { error: status.error });
+    await logEvent(null, "whatsapp_lento", { sdr, error: status.error });
     await saveState({ ...state, last_status: status });
     return { ok: false, action: "nenhuma (servidor lento)", status };
   }
@@ -135,14 +135,14 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
   }
 
   if (isHealthy(status) || !isConfirmedDown(status)) {
-    if (state.down_since) await logEvent(null, "whatsapp_up", { down_since: state.down_since, reconnected: false });
+    if (state.down_since) await logEvent(null, "whatsapp_up", { sdr, down_since: state.down_since, reconnected: false });
     await saveState({ ...state, down_since: null, last_status: status, last_qr_alert_at: null });
     return { ok: isHealthy(status), action: "nenhuma", status };
   }
 
   // Desconectado de verdade (ex.: VPS reiniciou): reconecta com a sessão salva.
   if (status.connected && !status.loggedIn) {
-    if (!state.down_since) await logEvent(null, "whatsapp_down", { status, motivo: "Sessão deslogada: precisa ler o QR Code de novo" });
+    if (!state.down_since) await logEvent(null, "whatsapp_down", { sdr, status, motivo: "Sessão deslogada: precisa ler o QR Code de novo" });
     let last_qr_alert_at = state.last_qr_alert_at ?? null;
     if (shouldAlertQr(last_qr_alert_at, now) && (await avisarQr(sdr))) last_qr_alert_at = now.toISOString();
     await saveState({ ...state, down_since: state.down_since ?? now.toISOString(), last_status: status, last_qr_alert_at });
@@ -163,7 +163,7 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
   const next: HealthState = { ...state, last_reconnect_at: now.toISOString(), last_status: status };
 
   if (reconnected) {
-    await logEvent(null, "whatsapp_up", { down_since: state.down_since ?? now.toISOString(), reconnected: true });
+    await logEvent(null, "whatsapp_up", { sdr, down_since: state.down_since ?? now.toISOString(), reconnected: true });
     next.down_since = null;
     if (env.ownerPhone && shouldAlert(true, state.last_alert_at, now)) {
       const ok = await sendText(
@@ -173,7 +173,7 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
       if (ok) next.last_alert_at = now.toISOString();
     }
   } else {
-    if (!state.down_since) await logEvent(null, "whatsapp_down", { status, motivo: "Não reconectou; tenta de novo a cada 10 min" });
+    if (!state.down_since) await logEvent(null, "whatsapp_down", { sdr, status, motivo: "Não reconectou; tenta de novo a cada 10 min" });
     next.down_since = state.down_since ?? now.toISOString();
   }
   await saveState(next);

@@ -95,7 +95,7 @@ async function ultimaLigacaoDe(phone: string): Promise<string | null> {
   const { data: o } = await db().from("outreach_leads").select("place_id").like("whatsapp", `%${fim}`).limit(1).maybeSingle();
   const pid = (o as { place_id?: string } | null)?.place_id;
   if (!pid) return null;
-  const { data: n } = await db().from("comercial_card_notas").select("texto").eq("card", `g:${pid}`).like("texto", "📞 Ligação%").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: n } = await db().from("comercial_card_notas").select("texto").eq("card", `g:${pid}`).like("texto", "📞 Ligação%").order("criado_em", { ascending: false }).limit(1).maybeSingle();
   return (n as { texto?: string } | null)?.texto ?? null;
 }
 

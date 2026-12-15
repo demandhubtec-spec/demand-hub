@@ -3,6 +3,7 @@
  *  - follow-ups com leads parados (só em dia útil, 08–18h de Brasília)
  *  - confirmação e lembrete das reuniões
  */
+import { sdrForaDoAr } from "./whatsapp-health.ts";
 import { carregarPlaybook, manuaisAtuais, playbookAtual } from "./playbook.ts";
 import { SDR_CONFIG } from "../config/sdr.ts";
 import { toChat } from "./chat.ts";
@@ -50,6 +51,9 @@ function blocoFixoDoFollowUp(): string {
   return partes.length ? `${partes.join("\n\n")}\n\n---\n\n` : "";
 }
 
+/** 15/12: teto de follow-ups por número a cada rodada de 10 min (evita rajada e bloqueio do WhatsApp). */
+export const FOLLOWUPS_POR_RODADA = 2;
+
 export async function runFollowUps(now = new Date()) {
   // Sábado de manhã também vale para a prospecção v2 (o filtro fino é por lead, abaixo)
   const comercial = isBusinessTime(now) || horarioProspeccaoV2(now);
@@ -70,7 +74,16 @@ export async function runFollowUps(now = new Date()) {
     .limit(comercial ? 25 : 100);
 
   let sent = 0;
+  // 15/12 (causa da queda do WhatsApp): depois de dias fora, a fila acumulada saía em rajada (até 25 por rodada:
+  // a Gabi mandou ~70 mensagens em 50 min e o WhatsApp deslogou o número às 9h). Agora no máximo
+  // FOLLOWUPS_POR_RODADA por número a cada 10 min (~12 por hora); o resto espera a próxima rodada.
+  const porSdr = new Map<string, number>();
+  const foraDoAr = new Map<string, boolean>();
   for (const lead of (data ?? []) as Lead[]) {
+    const sdrDoLead = (lead as { agente?: string | null }).agente === "marina" ? "marina" : "gabi";
+    if ((porSdr.get(sdrDoLead) ?? 0) >= FOLLOWUPS_POR_RODADA) continue;
+    if (!foraDoAr.has(sdrDoLead)) foraDoAr.set(sdrDoLead, await sdrForaDoAr(sdrDoLead).catch(() => false));
+    if (foraDoAr.get(sdrDoLead)) continue; // número caído: não gasta IA nem tenta mandar
     if (!(await tryLock(lead.id, 60))) continue;
     try {
       const fresh = await getLead(lead.id);
@@ -193,6 +206,7 @@ export async function runFollowUps(now = new Date()) {
         continue;
       }
       const id = await sendText(destination(fresh), text);
+      porSdr.set(sdrDoLead, (porSdr.get(sdrDoLead) ?? 0) + 1);
       await addMessage({ lead_id: lead.id, direction: "out", author: "ia", kind: "followup", content: text, evolution_message_id: id });
 
       const next = nextFollowUpAt(now, attempt, v2 ? PROSPECCAO_V2 : undefined);
