@@ -57,6 +57,17 @@ interface LeadLigacao {
  * {{historico}} do prompt da Gabi no Callface: o que já aconteceu (WhatsApp e última ligação) e o objetivo
  * desta ligação, para ela continuar de onde parou em vez de começar do zero.
  */
+/** Regras do Kelvin: nunca o nome dele (só "nosso especialista") e nunca prometer "diagnóstico". */
+export function limparRegras(t: string): string {
+  return t
+    .replace(/\b(com|pro|para o|para|o|ao)\s+Kelvin\b/gi, (_, p: string) => `${p} nosso especialista`)
+    .replace(/\bKelvin\b/gi, "nosso especialista")
+    .replace(/\b(o|do|no|ao)\s+(?=(pré-)?diagn[oó]stico)/gi, (_, a: string) => ({ o: "a ", do: "da ", no: "na ", ao: "à " } as Record<string, string>)[a.toLowerCase()] ?? `${a} `)
+    .replace(/(pré-)?diagn[oó]stico(s)?( gratuito)?( do [^,.;|]+)?/gi, "consultoria gratuita")
+    .replace(/\b(20 a )?30 (minutinhos|minutos|mi)\b/gi, "20 minutos")
+    .replace(/\ban[aá]lise\b/gi, "consultoria");
+}
+
 export function montarHistorico(l: Pick<LeadLigacao, "temperatura" | "temperatura_motivo" | "contexto">, ultimaLigacao: string | null): string {
   const c = l.contexto ?? {};
   const partes = [
@@ -67,7 +78,7 @@ export function montarHistorico(l: Pick<LeadLigacao, "temperatura" | "temperatur
     `Lead ${l.temperatura}: já conversou com a gente, então NÃO é primeiro contato. Retome o assunto com naturalidade, lembrando o que ela falou.`,
     `Objetivo desta ligação: ${c.objetivo_ligacao || "marcar a consultoria gratuita de 20 minutos no Meet com nosso especialista, oferecendo dois horários."}`,
   ].filter(Boolean);
-  return partes.join(" | ").slice(0, 2500);
+  return limparRegras(partes.join(" | ")).slice(0, 2500);
 }
 
 /** "bom dia" / "boa tarde" na hora da ligação (para o {{saudacao}} da primeira fala). */
@@ -106,11 +117,14 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
   if (!candidatos.length) return 0;
   const ids = candidatos.map((l) => l.id);
   const desde = new Date(now.getTime() - 3 * 864e5).toISOString();
-  const [{ data: jaFoi }, { data: reunioes }] = await Promise.all([
+  const depois = new Date(now.getTime() + 3 * 864e5).toISOString();
+  const [{ data: jaFoi }, { data: reunioes }, { data: pediuDepois }] = await Promise.all([
     db().from("ligacoes_auto_fila").select("lead_id").in("lead_id", ids).gte("created_at", desde),
     db().from("sdr_meetings").select("lead_id").in("lead_id", ids).eq("status", "agendada").gte("starts_at", now.toISOString()),
+    // quem pediu para falar mais pra frente (retorno marcado daqui a mais de 3 dias) não recebe ligação agora
+    db().from("envios_agendados").select("lead_id").in("lead_id", ids).eq("status", "agendado").gte("enviar_em", depois),
   ]);
-  const fora = new Set([...(jaFoi ?? []), ...(reunioes ?? [])].map((x) => (x as { lead_id: string }).lead_id));
+  const fora = new Set([...(jaFoi ?? []), ...(reunioes ?? []), ...(pediuDepois ?? [])].map((x) => (x as { lead_id: string }).lead_id));
   const ordem = (t: string) => (t === "quente" ? 0 : 1);
   const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => ordem(a.temperatura) - ordem(b.temperatura)).slice(0, Math.max(0, cfg.max_dia));
   if (!lista.length) return 0;

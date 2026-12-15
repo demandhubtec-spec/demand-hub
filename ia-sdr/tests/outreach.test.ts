@@ -551,3 +551,12 @@ test("14/12: histórico da ligação automática traz o que aconteceu e o objeti
   assert.equal(saudacaoAgora(new Date("2026-12-15T11:30:00Z")), "bom dia");
   assert.equal(saudacaoAgora(new Date("2026-12-15T16:00:00Z")), "boa tarde");
 });
+
+test("14/12: histórico da ligação sem nome do Kelvin e sem 'diagnóstico'", async () => {
+  const { limparRegras } = await import("../src/lib/ligacoes-auto.ts");
+  const t = limparRegras("falar com a Marcia e combinar um horário com o Kelvin para apresentar o diagnóstico em 20 a 30 minutos");
+  assert.doesNotMatch(t, /Kelvin|diagn/i);
+  assert.match(t, /nosso especialista/);
+  assert.match(t, /consultoria gratuita/);
+  assert.match(t, /20 minutos/);
+});
