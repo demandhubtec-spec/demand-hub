@@ -511,3 +511,11 @@ test("12/12: tira saudação repetida do WhatsApp da sequência", async () => {
   assert.equal(semSaudacao("Oi, boa tarde! 🙂 Tudo bem? Aqui é a Gabi"), "Tudo bem? Aqui é a Gabi");
   assert.equal(semSaudacao("Tudo bem? Aqui é a Gabi"), "Tudo bem? Aqui é a Gabi");
 });
+
+test("14/12: aviso de QR Code na queda e depois a cada 2h", async () => {
+  const { shouldAlertQr } = await import("../src/lib/whatsapp-health.ts");
+  const agora = new Date("2026-12-14T15:00:00Z");
+  assert.equal(shouldAlertQr(null, agora), true);
+  assert.equal(shouldAlertQr("2026-12-14T14:00:00Z", agora), false);
+  assert.equal(shouldAlertQr("2026-12-14T12:59:00Z", agora), true);
+});

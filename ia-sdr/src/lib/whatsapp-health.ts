@@ -65,6 +65,8 @@ interface HealthState {
   last_reconnect_at: string | null;
   last_alert_at: string | null;
   last_status: WaStatus | null;
+  /** 14/12: último aviso ao Kelvin de que precisa ler o QR Code */
+  last_qr_alert_at?: string | null;
 }
 
 async function carregarEstado(key = STATE_KEY): Promise<HealthState> {
@@ -75,6 +77,7 @@ async function carregarEstado(key = STATE_KEY): Promise<HealthState> {
     last_reconnect_at: saved.last_reconnect_at ?? null,
     last_alert_at: saved.last_alert_at ?? null,
     last_status: saved.last_status ?? null,
+    last_qr_alert_at: saved.last_qr_alert_at ?? null,
   };
 }
 
@@ -83,6 +86,19 @@ async function salvarEstado(s: HealthState, key = STATE_KEY) {
 }
 
 /** Decide se manda aviso: só depois de reconexão real e no máximo 1 vez a cada 24h. */
+/** 14/12: aviso de QR Code na hora da queda e depois a cada 2h enquanto continuar deslogado. */
+export function shouldAlertQr(lastQrAlertAt: string | null | undefined, now: Date): boolean {
+  return !lastQrAlertAt || now.getTime() - new Date(lastQrAlertAt).getTime() >= 2 * 60 * 60 * 1000;
+}
+
+/** Avisa o Kelvin pelo número da OUTRA SDR (o da que caiu não manda nada). */
+async function avisarQr(sdr: Sdr): Promise<boolean> {
+  if (!env.ownerPhone) return false;
+  const outra: Sdr = sdr === "gabi" ? "marina" : "gabi";
+  const msg = `⚠️ O WhatsApp da ${nomeDaSdr(sdr)} desconectou (sessão deslogada) e não volta sozinho. Os envios dela ficam segurados até reconectar.\n\nPara voltar: portal › Time Comercial IA › Ajustes › WhatsApp das SDRs › Ler QR Code (no card da ${nomeDaSdr(sdr)}) e ler com o celular desse número.`;
+  return sendText(env.ownerPhone, msg, outra).then(() => true, () => false);
+}
+
 export function shouldAlert(reconnected: boolean, lastAlertAt: string | null, now: Date): boolean {
   if (!reconnected) return false;
   return !lastAlertAt || now.getTime() - new Date(lastAlertAt).getTime() >= AVISO_INTERVALO_MS;
@@ -120,14 +136,16 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
 
   if (isHealthy(status) || !isConfirmedDown(status)) {
     if (state.down_since) await logEvent(null, "whatsapp_up", { down_since: state.down_since, reconnected: false });
-    await saveState({ ...state, down_since: null, last_status: status });
+    await saveState({ ...state, down_since: null, last_status: status, last_qr_alert_at: null });
     return { ok: isHealthy(status), action: "nenhuma", status };
   }
 
   // Desconectado de verdade (ex.: VPS reiniciou): reconecta com a sessão salva.
   if (status.connected && !status.loggedIn) {
     if (!state.down_since) await logEvent(null, "whatsapp_down", { status, motivo: "Sessão deslogada: precisa ler o QR Code de novo" });
-    await saveState({ ...state, down_since: state.down_since ?? now.toISOString(), last_status: status });
+    let last_qr_alert_at = state.last_qr_alert_at ?? null;
+    if (shouldAlertQr(last_qr_alert_at, now) && (await avisarQr(sdr))) last_qr_alert_at = now.toISOString();
+    await saveState({ ...state, down_since: state.down_since ?? now.toISOString(), last_status: status, last_qr_alert_at });
     return { ok: false, action: "precisa de QR Code", status };
   }
 
@@ -164,3 +182,9 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
 
 /** Status do número da Gabi (compatível com quem já chamava assim). */
 export const getStatus = () => getStatusDe(env.evolutionInstanceToken);
+
+/** 14/12: a SDR está fora do ar (o vigia marcou a queda)? Usado para segurar envios em vez de "enviar" no vazio. */
+export async function sdrForaDoAr(sdr: Sdr): Promise<boolean> {
+  const st = await carregarEstado(sdr === "gabi" ? STATE_KEY : `${STATE_KEY}_${sdr}`).catch(() => null);
+  return !!st?.down_since;
+}
