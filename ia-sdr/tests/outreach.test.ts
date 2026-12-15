@@ -519,3 +519,20 @@ test("14/12: aviso de QR Code na queda e depois a cada 2h", async () => {
   assert.equal(shouldAlertQr("2026-12-14T14:00:00Z", agora), false);
   assert.equal(shouldAlertQr("2026-12-14T12:59:00Z", agora), true);
 });
+
+test("14/12: ligações automáticas — horário de montar a fila e telefone do Callface", async () => {
+  const { horaDeMontar, telefoneCallface } = await import("../src/lib/ligacoes-auto.ts");
+  const cfg = { hora: "08:30", dias: [1, 2, 3, 4, 5], ultimo_dia: null as string | null };
+  // terça 15/12 08:20 BRT = 11:20Z -> ainda não
+  assert.equal(horaDeMontar(cfg, new Date("2026-12-15T11:20:00Z")).ok, false);
+  // 08:31 -> sim
+  const r = horaDeMontar(cfg, new Date("2026-12-15T11:31:00Z"));
+  assert.equal(r.ok, true);
+  assert.equal(r.hoje, "2026-12-15");
+  // já montou hoje -> não
+  assert.equal(horaDeMontar({ ...cfg, ultimo_dia: "2026-12-15" }, new Date("2026-12-15T12:00:00Z")).ok, false);
+  // sábado -> não
+  assert.equal(horaDeMontar(cfg, new Date("2026-12-19T12:00:00Z")).ok, false);
+  assert.equal(telefoneCallface("5511963608302"), "11963608302");
+  assert.equal(telefoneCallface("551540038728"), "1540038728");
+});

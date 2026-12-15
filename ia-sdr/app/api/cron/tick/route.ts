@@ -20,6 +20,7 @@ import { conferirAgendaConectada } from "@/src/lib/google.ts";
 import { atualizarContextos } from "@/src/lib/contexto-card.ts";
 import { runScoreLeads } from "@/src/lib/score-job.ts";
 import { iaLigada, respostaDesligada } from "@/src/lib/ia-controle.ts";
+import { runLigacoesAuto } from "@/src/lib/ligacoes-auto.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -61,6 +62,8 @@ async function handler(req: Request) {
   // Ligações da Gabi que nem conectaram (lista da campanha): recado no WhatsApp entra na fila (24/11)
   const recados = await etapa(runRecadosPendentes, 40_000);
   const programados = await etapa(runEnviosAgendados, 90_000);
+  // 14/12: ligações automáticas da Gabi no Callface (mornos/quentes no horário do portal)
+  const ligacoes = await etapa(runLigacoesAuto, 60_000);
   const [leo, rita] = await fichas;
   const score = await scoreLeads;
   // Robô do GitHub (logo e PDF do relatório): o agendamento do GitHub falha, então o relógio chama ele
@@ -70,7 +73,7 @@ async function handler(req: Request) {
   // Contexto do card no funil (21/11): temperatura, resumo e objetivo da ligação, lidos pela IA na conversa
   const contextos = await etapa(atualizarContextos, 60_000);
   // O Estúdio (Time de Marketing IA) tem relógio próprio, a cada minuto: /api/cron/estudio
-  return Response.json({ ok: true, score, whatsapp, reminders, followups, pedidos, retomadas, demo, leo, rita, robo_pdf, cutucadas, recados, programados, agenda, contextos });
+  return Response.json({ ok: true, score, whatsapp, reminders, followups, pedidos, retomadas, demo, leo, rita, robo_pdf, cutucadas, recados, programados, ligacoes, agenda, contextos });
 }
 
 export const GET = handler;

@@ -29,6 +29,7 @@ import { InsightsTab } from "./time/InsightsTab";
 import { QualidadeTab } from "./time/QualidadeTab";
 import { RetomadasTab } from "./time/RetomadasTab";
 import { LigacoesWebhookTab, MetasTab } from "./time/MetasTab";
+import { LigacoesAutoPanel } from "./time/LigacoesAutoPanel";
 import { useInsights } from "@/hooks/useComercial";
 
 export const ABAS_TIME = ["central", "qualidade", "aprovacao", "envios", "funil", "retomadas", "indicadores", "insights", "conversas", "contatos", "ana", "marina", "playbook", "config"] as const;
@@ -295,7 +296,10 @@ function Configuracoes({ playbook }: { playbook: boolean }) {
       ) : visao === "metas" ? (
         <MetasTab />
       ) : visao === "ligacoes" ? (
-        <LigacoesWebhookTab />
+        <div className="space-y-4">
+          <LigacoesAutoPanel />
+          <LigacoesWebhookTab />
+        </div>
       ) : (
         <AtividadeTab />
       )}
