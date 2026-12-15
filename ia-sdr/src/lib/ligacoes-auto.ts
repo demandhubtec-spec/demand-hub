@@ -42,13 +42,19 @@ export function telefoneCallface(phone: string): string {
 async function montarFilaDoDia(cfg: Config, now: Date) {
   const { data: leads } = await db()
     .from("sdr_leads")
-    .select("id, phone, nome, empresa, temperatura, temperatura_motivo, status, lixeira_em")
+    .select("id, phone, nome, empresa, temperatura, temperatura_motivo, status, funil_etapa, lixeira_em")
     .in("temperatura", ["quente", "morno"])
     .is("lixeira_em", null)
     .not("phone", "is", null)
     .limit(300);
-  const candidatos = ((leads ?? []) as { id: string; phone: string; nome: string | null; empresa: string | null; temperatura: string; temperatura_motivo: string | null; status: string | null }[])
-    .filter((l) => !["perdido", "descartado", "opt_out", "sem_interesse", "em_proposta", "cliente"].includes(l.status ?? "") && !isBlocked(l.phone));
+  const candidatos = ((leads ?? []) as { id: string; phone: string; nome: string | null; empresa: string | null; temperatura: string; temperatura_motivo: string | null; status: string | null; funil_etapa: string | null }[])
+    .filter(
+      (l) =>
+        !["desqualificado", "opt_out", "cliente", "agendado"].includes(l.status ?? "") &&
+        // em proposta, reunião feita, ganho ou perdido: quem cuida é o Kelvin, a Gabi não liga
+        !["reuniao", "reuniao_realizada", "proposta", "ganho", "perdido"].includes(l.funil_etapa ?? "") &&
+        !isBlocked(l.phone),
+    );
   if (!candidatos.length) return 0;
   const ids = candidatos.map((l) => l.id);
   const desde = new Date(now.getTime() - 3 * 864e5).toISOString();
