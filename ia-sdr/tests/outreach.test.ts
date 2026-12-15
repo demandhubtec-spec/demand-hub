@@ -536,3 +536,18 @@ test("14/12: ligações automáticas — horário de montar a fila e telefone do
   assert.equal(telefoneCallface("5511963608302"), "11963608302");
   assert.equal(telefoneCallface("551540038728"), "1540038728");
 });
+
+test("14/12: histórico da ligação automática traz o que aconteceu e o objetivo", async () => {
+  const { montarHistorico, saudacaoAgora } = await import("../src/lib/ligacoes-auto.ts");
+  const h = montarHistorico(
+    { temperatura: "quente", temperatura_motivo: "Perguntou o custo", contexto: { resumo: "Pediu valores", objetivo_ligacao: "Marcar a consultoria esta semana" } },
+    "📞 Ligação 01/12 10:00: Retorno combinado\nPediu para ligar depois\nGravação: https://x/y.mp3",
+  );
+  assert.match(h, /O que já aconteceu: Pediu valores/);
+  assert.match(h, /Última ligação: .*Pediu para ligar depois/);
+  assert.doesNotMatch(h, /https:\/\/x/);
+  assert.match(h, /Objetivo desta ligação: Marcar a consultoria esta semana/);
+  assert.match(montarHistorico({ temperatura: "morno", temperatura_motivo: null, contexto: null }, null), /consultoria gratuita de 20 minutos/);
+  assert.equal(saudacaoAgora(new Date("2026-12-15T11:30:00Z")), "bom dia");
+  assert.equal(saudacaoAgora(new Date("2026-12-15T16:00:00Z")), "boa tarde");
+});

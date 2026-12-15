@@ -39,15 +39,63 @@ export function telefoneCallface(phone: string): string {
   return d.startsWith("55") && d.length >= 12 ? d.slice(2) : d;
 }
 
+interface LeadLigacao {
+  id: string;
+  phone: string;
+  nome: string | null;
+  empresa: string | null;
+  email: string | null;
+  segmento: string | null;
+  temperatura: string;
+  temperatura_motivo: string | null;
+  contexto: { resumo?: string; motivo_parou?: string; objetivo_ligacao?: string; ultima_resposta?: string } | null;
+  status: string | null;
+  funil_etapa: string | null;
+}
+
+/**
+ * {{historico}} do prompt da Gabi no Callface: o que já aconteceu (WhatsApp e última ligação) e o objetivo
+ * desta ligação, para ela continuar de onde parou em vez de começar do zero.
+ */
+export function montarHistorico(l: Pick<LeadLigacao, "temperatura" | "temperatura_motivo" | "contexto">, ultimaLigacao: string | null): string {
+  const c = l.contexto ?? {};
+  const partes = [
+    c.resumo || l.temperatura_motivo ? `O que já aconteceu: ${c.resumo || l.temperatura_motivo}` : null,
+    c.motivo_parou ? `Onde a conversa parou: ${c.motivo_parou}` : null,
+    c.ultima_resposta ? `Última resposta da pessoa: "${c.ultima_resposta.slice(0, 200)}"` : null,
+    ultimaLigacao ? `Última ligação: ${ultimaLigacao.replace(/Gravação: \S+/g, "").replace(/\s+/g, " ").trim().slice(0, 500)}` : null,
+    `Lead ${l.temperatura}: já conversou com a gente, então NÃO é primeiro contato. Retome o assunto com naturalidade, lembrando o que ela falou.`,
+    `Objetivo desta ligação: ${c.objetivo_ligacao || "marcar a consultoria gratuita de 20 minutos no Meet com nosso especialista, oferecendo dois horários."}`,
+  ].filter(Boolean);
+  return partes.join(" | ").slice(0, 2500);
+}
+
+/** "bom dia" / "boa tarde" na hora da ligação (para o {{saudacao}} da primeira fala). */
+export function saudacaoAgora(now: Date): string {
+  const h = toLocal(now).h;
+  return h < 12 ? "bom dia" : h < 18 ? "boa tarde" : "boa noite";
+}
+
+/** Texto da última ligação no card do funil (gravado pelo webhook de ligações). */
+async function ultimaLigacaoDe(phone: string): Promise<string | null> {
+  const fim = phone.replace(/\D/g, "").slice(-8);
+  if (fim.length < 8) return null;
+  const { data: o } = await db().from("outreach_leads").select("place_id").like("whatsapp", `%${fim}`).limit(1).maybeSingle();
+  const pid = (o as { place_id?: string } | null)?.place_id;
+  if (!pid) return null;
+  const { data: n } = await db().from("comercial_card_notas").select("texto").eq("card", `g:${pid}`).like("texto", "📞 Ligação%").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return (n as { texto?: string } | null)?.texto ?? null;
+}
+
 async function montarFilaDoDia(cfg: Config, now: Date) {
   const { data: leads } = await db()
     .from("sdr_leads")
-    .select("id, phone, nome, empresa, temperatura, temperatura_motivo, status, funil_etapa, lixeira_em")
+    .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em")
     .in("temperatura", ["quente", "morno"])
     .is("lixeira_em", null)
     .not("phone", "is", null)
     .limit(300);
-  const candidatos = ((leads ?? []) as { id: string; phone: string; nome: string | null; empresa: string | null; temperatura: string; temperatura_motivo: string | null; status: string | null; funil_etapa: string | null }[])
+  const candidatos = ((leads ?? []) as LeadLigacao[])
     .filter(
       (l) =>
         !["desqualificado", "opt_out", "cliente", "agendado"].includes(l.status ?? "") &&
@@ -66,16 +114,20 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
   const ordem = (t: string) => (t === "quente" ? 0 : 1);
   const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => ordem(a.temperatura) - ordem(b.temperatura)).slice(0, Math.max(0, cfg.max_dia));
   if (!lista.length) return 0;
-  await db().from("ligacoes_auto_fila").insert(
-    lista.map((l, i) => ({
+  const linhas = [];
+  for (const [i, l] of lista.entries()) {
+    const ultima = await ultimaLigacaoDe(l.phone).catch(() => null);
+    linhas.push({
       lead_id: l.id,
       phone: l.phone,
-      nome: l.nome || l.empresa || "Responsável",
+      nome: l.nome || "-",
       // 2 min entre um e outro, para o agente não ligar para todos ao mesmo tempo
       ligar_em: new Date(now.getTime() + i * 2 * 60e3).toISOString(),
-      metadata: { empresa: l.empresa ?? "", contexto: (l.temperatura_motivo ?? "").slice(0, 600), temperatura: l.temperatura },
-    })),
-  );
+      // As chaves batem com as variáveis do prompt da Gabi 2: {{empresa}} {{segmento}} {{email}} {{historico}} ({{saudacao}} entra no envio)
+      metadata: { empresa: l.empresa ?? "", segmento: l.segmento ?? "", email: l.email ?? "", historico: montarHistorico(l, ultima) },
+    });
+  }
+  await db().from("ligacoes_auto_fila").insert(linhas);
   return lista.length;
 }
 
@@ -103,7 +155,7 @@ export async function runLigacoesAuto(now = new Date()) {
       const r = await fetch(ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-callface-webhook-token": cfg.token },
-        body: JSON.stringify({ name: f.nome || "Responsável", phone: telefoneCallface(f.phone), metadata: f.metadata ?? {} }),
+        body: JSON.stringify({ name: f.nome || "-", phone: telefoneCallface(f.phone), metadata: { ...(f.metadata ?? {}), saudacao: saudacaoAgora(new Date()) } }),
         signal: AbortSignal.timeout(20_000),
       });
       const corpo = (await r.text()).slice(0, 300);
