@@ -3,7 +3,7 @@
  *  - follow-ups com leads parados (só em dia útil, 08–18h de Brasília)
  *  - confirmação e lembrete das reuniões
  */
-import { sdrForaDoAr } from "./whatsapp-health.ts";
+import { sdrAquecendo, sdrForaDoAr } from "./whatsapp-health.ts";
 import { carregarPlaybook, manuaisAtuais, playbookAtual } from "./playbook.ts";
 import { SDR_CONFIG } from "../config/sdr.ts";
 import { toChat } from "./chat.ts";
@@ -79,9 +79,12 @@ export async function runFollowUps(now = new Date()) {
   // FOLLOWUPS_POR_RODADA por número a cada 10 min (~12 por hora); o resto espera a próxima rodada.
   const porSdr = new Map<string, number>();
   const foraDoAr = new Map<string, boolean>();
+  // 15/12: número que voltou de queda/bloqueio aquece 48h com 1 follow-up por rodada (~6 por hora)
+  const limite = new Map<string, number>();
   for (const lead of (data ?? []) as Lead[]) {
     const sdrDoLead = (lead as { agente?: string | null }).agente === "marina" ? "marina" : "gabi";
-    if ((porSdr.get(sdrDoLead) ?? 0) >= FOLLOWUPS_POR_RODADA) continue;
+    if (!limite.has(sdrDoLead)) limite.set(sdrDoLead, (await sdrAquecendo(sdrDoLead, now).catch(() => false)) ? 1 : FOLLOWUPS_POR_RODADA);
+    if ((porSdr.get(sdrDoLead) ?? 0) >= (limite.get(sdrDoLead) ?? FOLLOWUPS_POR_RODADA)) continue;
     if (!foraDoAr.has(sdrDoLead)) foraDoAr.set(sdrDoLead, await sdrForaDoAr(sdrDoLead).catch(() => false));
     if (foraDoAr.get(sdrDoLead)) continue; // número caído: não gasta IA nem tenta mandar
     if (!(await tryLock(lead.id, 60))) continue;

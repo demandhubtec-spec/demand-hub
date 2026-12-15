@@ -67,6 +67,8 @@ interface HealthState {
   last_status: WaStatus | null;
   /** 14/12: último aviso ao Kelvin de que precisa ler o QR Code */
   last_qr_alert_at?: string | null;
+  /** 15/12: quando o número voltou de uma queda (aquecimento de 48h com ritmo menor) */
+  voltou_em?: string | null;
 }
 
 async function carregarEstado(key = STATE_KEY): Promise<HealthState> {
@@ -78,6 +80,7 @@ async function carregarEstado(key = STATE_KEY): Promise<HealthState> {
     last_alert_at: saved.last_alert_at ?? null,
     last_status: saved.last_status ?? null,
     last_qr_alert_at: saved.last_qr_alert_at ?? null,
+    voltou_em: saved.voltou_em ?? null,
   };
 }
 
@@ -136,7 +139,9 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
 
   if (isHealthy(status) || !isConfirmedDown(status)) {
     if (state.down_since) await logEvent(null, "whatsapp_up", { sdr, down_since: state.down_since, reconnected: false });
-    await saveState({ ...state, down_since: null, last_status: status, last_qr_alert_at: null });
+    // voltou de uma queda de mais de 1h: aquece por 48h (ritmo menor de follow-up)
+    const voltou = state.down_since && now.getTime() - new Date(state.down_since).getTime() > 3600e3 ? now.toISOString() : state.voltou_em ?? null;
+    await saveState({ ...state, down_since: null, last_status: status, last_qr_alert_at: null, voltou_em: voltou });
     return { ok: isHealthy(status), action: "nenhuma", status };
   }
 
@@ -187,4 +192,10 @@ export const getStatus = () => getStatusDe(env.evolutionInstanceToken);
 export async function sdrForaDoAr(sdr: Sdr): Promise<boolean> {
   const st = await carregarEstado(sdr === "gabi" ? STATE_KEY : `${STATE_KEY}_${sdr}`).catch(() => null);
   return !!st?.down_since;
+}
+
+/** 15/12: número em aquecimento (voltou de queda nas últimas 48h)? */
+export async function sdrAquecendo(sdr: Sdr, now = new Date()): Promise<boolean> {
+  const st = await carregarEstado(sdr === "gabi" ? STATE_KEY : `${STATE_KEY}_${sdr}`).catch(() => null);
+  return !!st?.voltou_em && now.getTime() - new Date(st.voltou_em).getTime() < 48 * 3600e3;
 }
