@@ -3,7 +3,7 @@
  * pelo número da SDR de cada lead. Com PDF: o diagnóstico vai antes do texto.
  * Tabela envios_agendados (lead_id, texto, enviar_em, com_pdf, status, enviado_em, erro).
  */
-import { sdrForaDoAr } from "./whatsapp-health.ts";
+import { numeroNoTeto, sdrForaDoAr } from "./whatsapp-health.ts";
 import { db, getLead, logEvent, updateLead } from "./db.ts";
 import { enviarAoLead } from "./canal.ts";
 import { DIAGNOSTICO_PAUSADO, runTool, TEXTO_PDF_PROMETIDO } from "./tools.ts";
@@ -66,6 +66,13 @@ export async function runEnviosAgendados(now = new Date()) {
       }
       // 14/12: com o WhatsApp da SDR caído, segura o envio (antes ficava "enviado" sem sair nada)
       const dono = (await getLead(e.lead_id).catch(() => null))?.agente === "marina" ? "marina" : "gabi";
+      // 16/12: número no teto da hora também espera (lembrete de reunião passa na frente: ele não espera)
+      const lembrete = /meet\.google\.com/.test(e.texto ?? "");
+      if (!lembrete && (await numeroNoTeto(dono, now).catch(() => false))) {
+        await db().from("envios_agendados").update({ status: "agendado", enviar_em: new Date(now.getTime() + 15 * 60e3).toISOString() }).eq("id", e.id);
+        await logEvent(e.lead_id, "envio_adiado_teto_hora", { sdr: dono });
+        continue;
+      }
       if (await sdrForaDoAr(dono)) {
         await db().from("envios_agendados").update({ status: "agendado", enviar_em: new Date(now.getTime() + 15 * 60e3).toISOString(), erro: `WhatsApp da ${dono} desconectado: tenta de novo em 15 min` }).eq("id", e.id);
         await logEvent(e.lead_id, "envio_adiado_whatsapp_off", { sdr: dono });

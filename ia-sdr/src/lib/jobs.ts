@@ -3,7 +3,7 @@
  *  - follow-ups com leads parados (só em dia útil, 08–18h de Brasília)
  *  - confirmação e lembrete das reuniões
  */
-import { sdrAquecendo, sdrForaDoAr } from "./whatsapp-health.ts";
+import { numeroNoTeto, sdrAquecendo, sdrForaDoAr } from "./whatsapp-health.ts";
 import { carregarPlaybook, manuaisAtuais, playbookAtual } from "./playbook.ts";
 import { SDR_CONFIG } from "../config/sdr.ts";
 import { toChat } from "./chat.ts";
@@ -85,7 +85,7 @@ export async function runFollowUps(now = new Date()) {
     const sdrDoLead = (lead as { agente?: string | null }).agente === "marina" ? "marina" : "gabi";
     if (!limite.has(sdrDoLead)) limite.set(sdrDoLead, (await sdrAquecendo(sdrDoLead, now).catch(() => false)) ? 1 : FOLLOWUPS_POR_RODADA);
     if ((porSdr.get(sdrDoLead) ?? 0) >= (limite.get(sdrDoLead) ?? FOLLOWUPS_POR_RODADA)) continue;
-    if (!foraDoAr.has(sdrDoLead)) foraDoAr.set(sdrDoLead, await sdrForaDoAr(sdrDoLead).catch(() => false));
+    if (!foraDoAr.has(sdrDoLead)) foraDoAr.set(sdrDoLead, (await sdrForaDoAr(sdrDoLead).catch(() => false)) || (await numeroNoTeto(sdrDoLead, now).catch(() => false)));
     if (foraDoAr.get(sdrDoLead)) continue; // número caído: não gasta IA nem tenta mandar
     if (!(await tryLock(lead.id, 60))) continue;
     try {

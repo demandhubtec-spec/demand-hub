@@ -199,3 +199,23 @@ export async function sdrAquecendo(sdr: Sdr, now = new Date()): Promise<boolean>
   const st = await carregarEstado(sdr === "gabi" ? STATE_KEY : `${STATE_KEY}_${sdr}`).catch(() => null);
   return !!st?.voltou_em && now.getTime() - new Date(st.voltou_em).getTime() < 48 * 3600e3;
 }
+
+/**
+ * 16/12: teto geral por número. Contando TUDO que saiu na última hora (conversa, follow-up, programados, bolhas),
+ * acima de TETO_POR_HORA os envios por iniciativa nossa (follow-up, programados) esperam. Respostas a quem
+ * escreveu continuam saindo. A Marina passou de 50 por hora em 16/12 e a Gabi foi bloqueada em 15/12 com 70 em 50 min.
+ */
+export const TETO_POR_HORA = 30;
+export async function numeroNoTeto(sdr: Sdr, now = new Date()): Promise<boolean> {
+  const desde = new Date(now.getTime() - 3600e3).toISOString();
+  const { data } = await db().from("sdr_messages").select("lead_id").eq("direction", "out").gte("created_at", desde).limit(1000);
+  const ids = [...new Set(((data ?? []) as { lead_id: string }[]).map((x) => x.lead_id))];
+  if (!ids.length) return false;
+  const doSdr = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: ls } = await db().from("sdr_leads").select("id, agente").in("id", ids.slice(i, i + 200));
+    for (const l of (ls ?? []) as { id: string; agente: string | null }[]) if ((l.agente === "marina" ? "marina" : "gabi") === sdr) doSdr.add(l.id);
+  }
+  const total = ((data ?? []) as { lead_id: string }[]).filter((x) => doSdr.has(x.lead_id)).length;
+  return total >= TETO_POR_HORA;
+}
