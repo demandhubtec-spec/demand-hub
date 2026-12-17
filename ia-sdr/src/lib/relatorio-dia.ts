@@ -6,6 +6,7 @@
  */
 import { db } from "./db.ts";
 import { avisarKelvin } from "./canal.ts";
+import { sdrParaAvisos } from "./whatsapp-health.ts";
 import { toLocal } from "./time.ts";
 
 const KEY = "relatorio_dia";
@@ -151,6 +152,6 @@ export async function runRelatorioDia(now = new Date()) {
   // marca antes de mandar: duas rodadas não mandam duas vezes
   await db().from("sdr_integrations").upsert({ key: KEY, value: novo, updated_at: new Date().toISOString() });
   const texto = await montarRelatorio(now, tipo);
-  await avisarKelvin(texto, "gabi");
+  await avisarKelvin(texto, await sdrParaAvisos());
   return { enviado: tipo };
 }

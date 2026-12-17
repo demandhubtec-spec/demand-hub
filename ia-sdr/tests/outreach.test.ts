@@ -586,3 +586,12 @@ test("16/12: telefone do Callface põe o 9 no celular que veio sem", async () =>
   assert.equal(telefoneCallface("5511963608302"), "11963608302");
   assert.equal(telefoneCallface("1937435000"), "1937435000"); // fixo fica igual
 });
+
+test("16/12: alerta de ligações que não completam", async () => {
+  const { deveAlertarLigacoes } = await import("../src/lib/ligacoes-auto.ts");
+  const env = ["2026-12-17T11:31:00Z", "2026-12-17T11:33:00Z", "2026-12-17T11:41:00Z", "2026-12-17T11:43:00Z", "2026-12-17T11:51:00Z", "2026-12-17T11:53:00Z"];
+  assert.equal(deveAlertarLigacoes(env, 0, new Date("2026-12-17T12:20:00Z")), false); // menos de 1h
+  assert.equal(deveAlertarLigacoes(env, 0, new Date("2026-12-17T12:35:00Z")), true);
+  assert.equal(deveAlertarLigacoes(env, 2, new Date("2026-12-17T12:35:00Z")), false); // teve ligação
+  assert.equal(deveAlertarLigacoes(env.slice(0, 3), 0, new Date("2026-12-17T12:35:00Z")), false); // poucos
+});

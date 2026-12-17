@@ -222,3 +222,9 @@ export async function numeroNoTeto(sdr: Sdr, now = new Date()): Promise<boolean>
   const total = ((data ?? []) as { lead_id: string }[]).filter((x) => doSdr.has(x.lead_id)).length;
   return total >= TETO_POR_HORA;
 }
+
+/** 16/12: por qual número mandar avisos ao Kelvin (a Gabi caída/silenciada não entrega: vai pela Marina). */
+export async function sdrParaAvisos(): Promise<Sdr> {
+  const g = await carregarEstado(STATE_KEY).catch(() => null);
+  return g?.down_since || g?.silenciado ? "marina" : "gabi";
+}

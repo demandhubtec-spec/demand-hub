@@ -12,6 +12,7 @@ import { db, logEvent } from "./db.ts";
 import { isBlocked } from "./bloqueio.ts";
 import { toLocal } from "./time.ts";
 import { avisarKelvin } from "./canal.ts";
+import { sdrParaAvisos } from "./whatsapp-health.ts";
 
 const ENDPOINT = "https://api.callface.io/webhooks/events/create-contact";
 
@@ -22,6 +23,7 @@ interface Config {
   max_dia: number;
   token: string | null;
   ultimo_dia: string | null;
+  alerta_dia?: string | null;
 }
 
 /** Já passou do horário de hoje e hoje é dia de ligar? (dow: 0 = domingo) */
@@ -172,7 +174,7 @@ export async function runLigacoesAuto(now = new Date()) {
       montados
         ? `📞 Ligações automáticas começaram: a Gabi vai ligar para ${montados} mornos/quentes hoje (um a cada ~5 min).\n${nomes.slice(0, 20).join(", ")}`
         : "📞 Ligações automáticas: hoje não há mornos/quentes para ligar.",
-      "gabi",
+      await sdrParaAvisos(),
     ).catch(() => null);
   }
   const l = toLocal(now);
@@ -198,5 +200,41 @@ export async function runLigacoesAuto(now = new Date()) {
       await db().from("ligacoes_auto_fila").update({ status: "erro", erro: String((e as Error)?.message ?? e).slice(0, 300) }).eq("id", f.id);
     }
   }
-  return { montados, enviados };
+  const alerta = await verificarLigacoesDoDia(cfg, now).catch(() => null);
+  return { montados, enviados, alerta };
+}
+
+export const MENSAGEM_SUPORTE_CALLFACE = (enviados: number, desde: string) =>
+  `Olá! Na conta Kelvin Pinheiro, as ligações do agente "Gabi - DemandIA (Prospecção) 2" (campanha "Funil Kelvin Pinheiro") de hoje, a partir das ${desde}, não estão completando: ${enviados} contatos enviados pela entrada automática e nenhuma ligação completada (aparecem como "Falhou"/"Não completada" com 0s). Ainda temos minutos no plano. Podem verificar o motivo da falha do agente (motor de voz ou linha de saída) e se os números de saída estão bloqueados?`;
+
+/**
+ * 16/12 (pedido do Kelvin): se as ligações do dia não completam, avisa no WhatsApp dele (pelo número que estiver
+ * no ar) o que não deu certo e já manda a mensagem pronta para o suporte do Callface. Uma vez por dia.
+ * Regra: depois de 1h da primeira ligação enviada, com 6+ contatos enviados e nenhum retorno de ligação do Callface.
+ */
+export async function verificarLigacoesDoDia(cfg: Config, now: Date) {
+  const l = toLocal(now);
+  const hoje = `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
+  if (cfg.alerta_dia === hoje) return null;
+  const inicio = new Date(Date.UTC(l.y, l.m - 1, l.d, 3, 0, 0)).toISOString();
+  const { data: env } = await db().from("ligacoes_auto_fila").select("enviado_em").eq("status", "enviado").gte("enviado_em", inicio).order("enviado_em");
+  const enviados = (env ?? []) as { enviado_em: string }[];
+  if (!deveAlertarLigacoes(enviados.map((x) => x.enviado_em), 0, now)) {
+    if (enviados.length < 6) return null;
+  }
+  const { count } = await db().from("sdr_events").select("id", { count: "exact", head: true }).in("type", ["callface_recebido", "ligacao_callface"]).gte("created_at", inicio);
+  if (!deveAlertarLigacoes(enviados.map((x) => x.enviado_em), count ?? 0, now)) return null;
+  await db().from("ligacoes_auto_config").update({ alerta_dia: hoje }).eq("id", 1);
+  const desde = new Date(enviados[0].enviado_em).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  await avisarKelvin(
+    `⚠️ As ligações automáticas da Gabi não estão completando hoje.\n\nO portal enviou ${enviados.length} contatos (mornos/quentes) para o Callface desde as ${desde} e nenhuma ligação completou (o Callface marca "Falhou"/"Não completada" com 0s). Não é minuto acabando nem o nosso envio: a falha é no agente/linha do Callface. Quem não foi ligado volta para a fila amanhã sozinho.\n\nMensagem para o suporte do Callface:\n\n${MENSAGEM_SUPORTE_CALLFACE(enviados.length, desde)}`,
+    await sdrParaAvisos(),
+  );
+  return { alertou: true };
+}
+
+/** Puro (testável): alerta se a 1ª ligação saiu há 1h+, já foram 6+ contatos e nenhum retorno do Callface. */
+export function deveAlertarLigacoes(enviadosEm: string[], retornos: number, now: Date): boolean {
+  if (enviadosEm.length < 6 || retornos > 0) return false;
+  return now.getTime() - new Date(enviadosEm[0]).getTime() >= 60 * 60e3;
 }
