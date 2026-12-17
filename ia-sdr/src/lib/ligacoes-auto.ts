@@ -34,10 +34,15 @@ export function horaDeMontar(cfg: Pick<Config, "hora" | "dias" | "ultimo_dia">, 
   return { ok: passou && fim && cfg.dias.includes(l.dow) && cfg.ultimo_dia !== hoje, hoje };
 }
 
-/** Telefone no formato que o Callface pede (DDD + número, sem 55). */
+/**
+ * Telefone no formato que o Callface pede (DDD + número, sem 55).
+ * 16/12: celular vindo do WhatsApp sem o 9 (ex.: 1939345557) saía "Não completada"; agora entra o 9.
+ */
 export function telefoneCallface(phone: string): string {
-  const d = phone.replace(/\D/g, "");
-  return d.startsWith("55") && d.length >= 12 ? d.slice(2) : d;
+  let d = phone.replace(/\D/g, "");
+  if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+  if (d.length === 10 && /[6-9]/.test(d[2])) d = `${d.slice(0, 2)}9${d.slice(2)}`;
+  return d;
 }
 
 interface LeadLigacao {
@@ -120,7 +125,9 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
   const desde = new Date(now.getTime() - 3 * 864e5).toISOString();
   const depois = new Date(now.getTime() + 3 * 864e5).toISOString();
   const [{ data: jaFoi }, { data: reunioes }, { data: pediuDepois }] = await Promise.all([
-    db().from("ligacoes_auto_fila").select("lead_id").in("lead_id", ids).gte("created_at", desde),
+    // 16/12: só sai da fila quem a ligação aconteceu de verdade (resultado ou recado de não atendeu).
+    // "Não completada" (linha/operadora) volta no dia seguinte.
+    db().from("sdr_events").select("lead_id").in("lead_id", ids).in("type", ["ligacao_callface", "recado_ligacao"]).gte("created_at", desde),
     db().from("sdr_meetings").select("lead_id").in("lead_id", ids).eq("status", "agendada").gte("starts_at", now.toISOString()),
     // quem pediu para falar mais pra frente (retorno marcado daqui a mais de 3 dias) não recebe ligação agora
     db().from("envios_agendados").select("lead_id").in("lead_id", ids).eq("status", "agendado").gte("enviar_em", depois),

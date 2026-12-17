@@ -578,3 +578,10 @@ test("14/12: fechamento do dia às 20h30", async () => {
   assert.equal(qualRelatorio(new Date("2026-12-15T23:31:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, "fecho"); // 20h31
   assert.equal(qualRelatorio(new Date("2026-12-15T23:41:00Z"), { dia: "2026-12-15", meio: true, fim: true, fecho: true }).tipo, null);
 });
+
+test("16/12: telefone do Callface põe o 9 no celular que veio sem", async () => {
+  const { telefoneCallface } = await import("../src/lib/ligacoes-auto.ts");
+  assert.equal(telefoneCallface("551939345557"), "19939345557");
+  assert.equal(telefoneCallface("5511963608302"), "11963608302");
+  assert.equal(telefoneCallface("1937435000"), "1937435000"); // fixo fica igual
+});
