@@ -581,7 +581,8 @@ test("14/12: fechamento do dia às 20h30", async () => {
 
 test("16/12: telefone do Callface põe o 9 no celular que veio sem", async () => {
   const { telefoneCallface } = await import("../src/lib/ligacoes-auto.ts");
-  assert.equal(telefoneCallface("551939345557"), "19939345557");
+  assert.equal(telefoneCallface("551999345557"), "19999345557"); // celular sem o 9
+  assert.equal(telefoneCallface("551939345557"), "1939345557"); // fixo (começa com 3)
   assert.equal(telefoneCallface("5511963608302"), "11963608302");
   assert.equal(telefoneCallface("1937435000"), "1937435000"); // fixo fica igual
 });
