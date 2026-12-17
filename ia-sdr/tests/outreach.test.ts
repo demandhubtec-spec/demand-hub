@@ -517,7 +517,7 @@ test("14/12: aviso de QR Code na queda e depois a cada 2h", async () => {
   const agora = new Date("2026-12-14T15:00:00Z");
   assert.equal(shouldAlertQr(null, agora), true);
   assert.equal(shouldAlertQr("2026-12-14T14:00:00Z", agora), false);
-  assert.equal(shouldAlertQr("2026-12-14T12:59:00Z", agora), true);
+  assert.equal(shouldAlertQr("2026-12-14T08:59:00Z", agora), true);
 });
 
 test("14/12: ligações automáticas — horário de montar a fila e telefone do Callface", async () => {

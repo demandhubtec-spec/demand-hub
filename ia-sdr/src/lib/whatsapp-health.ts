@@ -69,6 +69,8 @@ interface HealthState {
   last_qr_alert_at?: string | null;
   /** 15/12: quando o número voltou de uma queda (aquecimento de 48h com ritmo menor) */
   voltou_em?: string | null;
+  /** 16/12: número parado de propósito (ex.: Gabi bloqueada): sem aviso de QR Code até religar */
+  silenciado?: boolean;
 }
 
 async function carregarEstado(key = STATE_KEY): Promise<HealthState> {
@@ -81,6 +83,7 @@ async function carregarEstado(key = STATE_KEY): Promise<HealthState> {
     last_status: saved.last_status ?? null,
     last_qr_alert_at: saved.last_qr_alert_at ?? null,
     voltou_em: saved.voltou_em ?? null,
+    silenciado: saved.silenciado ?? false,
   };
 }
 
@@ -89,9 +92,9 @@ async function salvarEstado(s: HealthState, key = STATE_KEY) {
 }
 
 /** Decide se manda aviso: só depois de reconexão real e no máximo 1 vez a cada 24h. */
-/** 14/12: aviso de QR Code na hora da queda e depois a cada 2h enquanto continuar deslogado. */
+/** 14/12: aviso de QR Code na hora da queda e depois a cada 6h (16/12) enquanto continuar deslogado. */
 export function shouldAlertQr(lastQrAlertAt: string | null | undefined, now: Date): boolean {
-  return !lastQrAlertAt || now.getTime() - new Date(lastQrAlertAt).getTime() >= 2 * 60 * 60 * 1000;
+  return !lastQrAlertAt || now.getTime() - new Date(lastQrAlertAt).getTime() >= 6 * 60 * 60 * 1000;
 }
 
 /** Avisa o Kelvin pelo número da OUTRA SDR (o da que caiu não manda nada). */
@@ -141,7 +144,7 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
     if (state.down_since) await logEvent(null, "whatsapp_up", { sdr, down_since: state.down_since, reconnected: false });
     // voltou de uma queda de mais de 1h: aquece por 48h (ritmo menor de follow-up)
     const voltou = state.down_since && now.getTime() - new Date(state.down_since).getTime() > 3600e3 ? now.toISOString() : state.voltou_em ?? null;
-    await saveState({ ...state, down_since: null, last_status: status, last_qr_alert_at: null, voltou_em: voltou });
+    await saveState({ ...state, down_since: null, last_status: status, voltou_em: voltou });
     return { ok: isHealthy(status), action: "nenhuma", status };
   }
 
@@ -149,7 +152,7 @@ export async function ensureWhatsAppConnected(now = new Date(), sdr: Sdr = "gabi
   if (status.connected && !status.loggedIn) {
     if (!state.down_since) await logEvent(null, "whatsapp_down", { sdr, status, motivo: "Sessão deslogada: precisa ler o QR Code de novo" });
     let last_qr_alert_at = state.last_qr_alert_at ?? null;
-    if (shouldAlertQr(last_qr_alert_at, now) && (await avisarQr(sdr))) last_qr_alert_at = now.toISOString();
+    if (!state.silenciado && shouldAlertQr(last_qr_alert_at, now) && (await avisarQr(sdr))) last_qr_alert_at = now.toISOString();
     await saveState({ ...state, down_since: state.down_since ?? now.toISOString(), last_status: status, last_qr_alert_at });
     return { ok: false, action: "precisa de QR Code", status };
   }
