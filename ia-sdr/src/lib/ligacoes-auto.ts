@@ -201,7 +201,8 @@ export async function runLigacoesAuto(now = new Date()) {
     }
   }
   const alerta = await verificarLigacoesDoDia(cfg, now).catch(() => null);
-  return { montados, enviados, alerta };
+  const recados = await recadosSemRetorno(now).catch(() => null);
+  return { montados, enviados, alerta, recados };
 }
 
 export const MENSAGEM_SUPORTE_CALLFACE = (enviados: number, desde: string) =>
@@ -237,4 +238,32 @@ export async function verificarLigacoesDoDia(cfg: Config, now: Date) {
 export function deveAlertarLigacoes(enviadosEm: string[], retornos: number, now: Date): boolean {
   if (enviadosEm.length < 6 || retornos > 0) return false;
   return now.getTime() - new Date(enviadosEm[0]).getTime() >= 60 * 60e3;
+}
+
+/**
+ * 21/12 (Kelvin): "se a pessoa não atender, também vai mandar mensagem". Ligação que nem conecta ("Não completada")
+ * não gera webhook do Callface, então não gerava recado. A partir das 15h (o Callface já fez as 2 novas tentativas,
+ * de 2 em 2 h), quem foi enviado hoje e não teve nenhum retorno de ligação entra em recados_ligacao; o relógio
+ * (runRecadosPendentes) põe o recado na fila do WhatsApp com as travas de sempre (celular, recusa, conversando,
+ * recado nos últimos 3 dias, teto por hora da SDR).
+ */
+export async function recadosSemRetorno(now: Date) {
+  const l = toLocal(now);
+  if (l.h < 15 || l.h >= 18 || l.dow === 0 || l.dow === 6) return null;
+  const inicio = new Date(Date.UTC(l.y, l.m - 1, l.d, 3, 0, 0)).toISOString();
+  const { data: env } = await db().from("ligacoes_auto_fila").select("id, lead_id, phone, metadata, enviado_em").eq("status", "enviado").gte("enviado_em", inicio).limit(50);
+  const linhas = ((env ?? []) as { id: string; lead_id: string | null; phone: string; metadata: Record<string, unknown> | null; enviado_em: string }[]).filter((x) => x.lead_id && !x.metadata?.recado);
+  if (!linhas.length) return { recados: 0 };
+  const { data: evs } = await db().from("sdr_events").select("lead_id").in("lead_id", linhas.map((x) => x.lead_id!)).in("type", ["callface_recebido", "ligacao_callface", "recado_ligacao"]).gte("created_at", inicio);
+  const comRetorno = new Set(((evs ?? []) as { lead_id: string }[]).map((x) => x.lead_id));
+  let n = 0;
+  for (const f of linhas) {
+    await db().from("ligacoes_auto_fila").update({ metadata: { ...(f.metadata ?? {}), recado: true } }).eq("id", f.id);
+    if (comRetorno.has(f.lead_id!)) continue;
+    const empresa = typeof f.metadata?.empresa === "string" && f.metadata.empresa ? f.metadata.empresa : null;
+    const { error } = await db().from("recados_ligacao").insert({ telefone: f.phone, empresa, motivo: "nao_atendeu", campanha: "ligacoes_auto", status: "pendente" });
+    if (!error) n++;
+  }
+  if (n) await logEvent(null, "ligacoes_auto_recados", { recados: n });
+  return { recados: n };
 }
