@@ -1,5 +1,5 @@
 /**
- * Relatório do dia no WhatsApp do Kelvin (14/12/2026, pedido dele): às 12h30 (parcial), às 18h (geral do dia)
+ * Relatório do dia no WhatsApp do Kelvin (14/12/2026, pedido dele): às 12h30 e 14h (parciais), às 18h (geral do dia)
  * e às 20h30 (fechamento, com o que já está pronto para o dia seguinte),
  * de segunda a sábado. Ligações da Gabi (Callface) e WhatsApp da Gabi e da Marina (1º contatos, follow-ups,
  * respostas, quem esquentou e reuniões). Vai pelo canal de avisos (avisarKelvin). Roda no relógio de 10 min.
@@ -13,8 +13,8 @@ const KEY = "relatorio_dia";
 type Sdr = "gabi" | "marina";
 
 /** Qual relatório toca agora (null = nenhum). */
-type Tipo = "meio" | "fim" | "fecho";
-type Enviado = { dia?: string; meio?: boolean; fim?: boolean; fecho?: boolean };
+type Tipo = "meio" | "tarde" | "fim" | "fecho";
+type Enviado = { dia?: string; meio?: boolean; tarde?: boolean; fim?: boolean; fecho?: boolean };
 
 export function qualRelatorio(now: Date, enviado: Enviado): { tipo: Tipo | null; dia: string } {
   const l = toLocal(now);
@@ -24,7 +24,9 @@ export function qualRelatorio(now: Date, enviado: Enviado): { tipo: Tipo | null;
   const min = l.h * 60 + l.min;
   if (min >= 20 * 60 + 30 && min < 23 * 60 && !ja.fecho) return { tipo: "fecho", dia };
   if (min >= 18 * 60 && min < 20 * 60 + 30 && !ja.fim) return { tipo: "fim", dia };
-  if (min >= 12 * 60 + 30 && min < 18 * 60 && !ja.meio) return { tipo: "meio", dia };
+  // 21/12 (Kelvin): mais um parcial às 14h
+  if (min >= 14 * 60 && min < 18 * 60 && !ja.tarde) return { tipo: "tarde", dia };
+  if (min >= 12 * 60 + 30 && min < 14 * 60 && !ja.meio) return { tipo: "meio", dia };
   return { tipo: null, dia };
 }
 
@@ -100,7 +102,7 @@ export async function montarRelatorio(now: Date, tipo: Tipo): Promise<string> {
 
   const hora = `${String(l.h).padStart(2, "0")}h${String(l.min).padStart(2, "0")}`;
   return [
-    tipo === "meio" ? `📊 *Relatório parcial · ${l.d}/${l.m} até ${hora}*` : tipo === "fim" ? `📊 *Relatório do dia · ${l.d}/${l.m} (18h)*` : `🌙 *Fechamento do dia · ${l.d}/${l.m}*`,
+    tipo === "meio" || tipo === "tarde" ? `📊 *Relatório parcial · ${l.d}/${l.m} até ${hora}*` : tipo === "fim" ? `📊 *Relatório do dia · ${l.d}/${l.m} (18h)*` : `🌙 *Fechamento do dia · ${l.d}/${l.m}*`,
     "",
     "📞 *Ligações da Gabi (Callface)*",
     `• enviadas para ligar: ${filaArr.filter((x) => x.status === "enviado").length}${filaArr.some((x) => x.status === "erro") ? ` · com erro: ${filaArr.filter((x) => x.status === "erro").length}` : ""}${filaArr.some((x) => x.status === "agendado") ? ` · ainda na fila: ${filaArr.filter((x) => x.status === "agendado").length}` : ""}`,
