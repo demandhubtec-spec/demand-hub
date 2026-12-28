@@ -11,6 +11,7 @@
 import { db, logEvent } from "./db.ts";
 import { isBlocked } from "./bloqueio.ts";
 import { toLocal } from "./time.ts";
+import { ehFeriado } from "./schedule.ts";
 import { avisarKelvin } from "./canal.ts";
 import { sdrParaAvisos } from "./whatsapp-health.ts";
 
@@ -33,7 +34,8 @@ export function horaDeMontar(cfg: Pick<Config, "hora" | "dias" | "ultimo_dia">, 
   const [hh, mm] = (cfg.hora || "08:30").split(":").map((x) => Number(x) || 0);
   const passou = l.h * 60 + l.min >= hh * 60 + mm;
   const fim = l.h < 18; // não começa a montar depois das 18h
-  return { ok: passou && fim && cfg.dias.includes(l.dow) && cfg.ultimo_dia !== hoje, hoje };
+  // 28/12: no Natal a Gabi ligou para 30 leads; feriado não liga
+  return { ok: passou && fim && cfg.dias.includes(l.dow) && cfg.ultimo_dia !== hoje && !ehFeriado(now), hoje };
 }
 
 /**
@@ -178,7 +180,7 @@ export async function runLigacoesAuto(now = new Date()) {
     ).catch(() => null);
   }
   const l = toLocal(now);
-  if (l.h < 8 || l.h >= 19 || l.dow === 0) return { montados, enviados: 0, skipped: "fora do horário de ligação" };
+  if (l.h < 8 || l.h >= 19 || l.dow === 0 || ehFeriado(now)) return { montados, enviados: 0, skipped: "fora do horário de ligação" };
   const { data: fila } = await db().from("ligacoes_auto_fila").select("*").eq("status", "agendado").lte("ligar_em", now.toISOString()).order("ligar_em").limit(2);
   let enviados = 0;
   for (const f of (fila ?? []) as { id: string; lead_id: string | null; phone: string; nome: string | null; metadata: Record<string, unknown> }[]) {
@@ -249,7 +251,7 @@ export function deveAlertarLigacoes(enviadosEm: string[], retornos: number, now:
  */
 export async function recadosSemRetorno(now: Date) {
   const l = toLocal(now);
-  if (l.h < 15 || l.h >= 18 || l.dow === 0 || l.dow === 6) return null;
+  if (l.h < 15 || l.h >= 18 || l.dow === 0 || l.dow === 6 || ehFeriado(now)) return null;
   const inicio = new Date(Date.UTC(l.y, l.m - 1, l.d, 3, 0, 0)).toISOString();
   const { data: env } = await db().from("ligacoes_auto_fila").select("id, lead_id, phone, metadata, enviado_em").eq("status", "enviado").gte("enviado_em", inicio).limit(50);
   const linhas = ((env ?? []) as { id: string; lead_id: string | null; phone: string; metadata: Record<string, unknown> | null; enviado_em: string }[]).filter((x) => x.lead_id && !x.metadata?.recado);

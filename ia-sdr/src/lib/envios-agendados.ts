@@ -9,6 +9,7 @@ import { enviarAoLead } from "./canal.ts";
 import { DIAGNOSTICO_PAUSADO, runTool, TEXTO_PDF_PROMETIDO } from "./tools.ts";
 import { prospeccaoDoTelefone } from "./prospeccao.ts";
 import { toLocal } from "./time.ts";
+import { ehFeriado } from "./schedule.ts";
 import { comRodape, gmailRemetente, gmailSend } from "./outreach-email.ts";
 
 export async function runEnviosAgendados(now = new Date()) {
@@ -16,6 +17,8 @@ export async function runEnviosAgendados(now = new Date()) {
   // (21/11: os 5 envios aprovados para sábado 9h ficaram parados porque sábado era bloqueado)
   const { h, dow } = toLocal(now);
   if (h < 8 || dow === 0 || (dow === 6 ? h >= 12 : h >= 18)) return { pulado: "fora do horário" };
+  // 28/12: no Natal saíram 14 recados de ligação; feriado segura tudo (fica para o próximo dia útil)
+  if (ehFeriado(now)) return { pulado: "feriado" };
   const { data } = await db()
     .from("envios_agendados")
     .select("id,lead_id,texto,com_pdf,canal,para,assunto,place_id")
