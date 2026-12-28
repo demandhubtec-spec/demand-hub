@@ -261,15 +261,7 @@ export async function runLigacoesAuto(now = new Date()) {
     await db().from("ligacoes_auto_config").update({ ultimo_dia: hoje }).eq("id", 1);
     montados = await montarFilaDoDia(cfg, now);
     await logEvent(null, "ligacoes_auto_fila", { dia: hoje, contatos: montados });
-    // 14/12: o Kelvin acompanha pelo WhatsApp
-    const { data: hojeFila } = await db().from("ligacoes_auto_fila").select("nome, metadata").gte("ligar_em", new Date(now.getTime() - 60e3).toISOString()).eq("status", "agendado").limit(30);
-    const nomes = ((hojeFila ?? []) as { nome: string | null; metadata: { empresa?: string } }[]).map((x) => x.metadata?.empresa || x.nome || "?");
-    await avisarKelvin(
-      montados
-        ? `📞 Ligações automáticas começaram: a Gabi vai ligar para ${montados} mornos/quentes hoje (um a cada ~5 min).\n${nomes.slice(0, 20).join(", ")}`
-        : "📞 Ligações automáticas: hoje não há mornos/quentes para ligar.",
-      await sdrParaAvisos(),
-    ).catch(() => null);
+    // 28/12 (Kelvin): sem aviso no começo da fila; só o relatório das 18h (uma mensagem por dia)
   }
   // 28/12 (Kelvin): a fila de 04/01 já fica montada no recesso (começa 04/01 08:30; ultimo_dia = 04/01 para não montar de novo)
   const INICIO_0401 = new Date("2027-01-04T11:30:00Z");
