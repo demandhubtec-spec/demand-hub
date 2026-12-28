@@ -175,6 +175,14 @@ async function montarFilaDoDia(cfg: Config, now: Date, inicio: Date = now) {
   };
   const max = Math.max(0, cfg.max_dia);
   const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => grupo(a) - grupo(b)).slice(0, max);
+  // 28/12: {{empresa}} vazio fazia a Gabi dizer "o responsável pela , é com você?" — completa pela prospecção
+  const empresaPorTel: Record<string, { empresa: string; nicho: string | null }> = {};
+  {
+    const { data: os } = await db().from("outreach_leads").select("whatsapp, empresa, nicho").not("whatsapp", "is", null).not("empresa", "is", null).limit(10000);
+    for (const o of (os ?? []) as { whatsapp: string; empresa: string; nicho: string | null }[]) {
+      empresaPorTel[String(o.whatsapp).slice(-8)] = { empresa: o.empresa.split(" | ")[0].split(" - ")[0].trim(), nicho: o.nicho };
+    }
+  }
   const passo = Math.max(10e3, Math.min(120e3, Math.floor((9 * 3600e3) / Math.max(1, max)))); // o dia todo, de 9h a 18h
   const linhas: Record<string, unknown>[] = [];
   for (let i = 0; i < lista.length; i += 20) {
@@ -189,7 +197,13 @@ async function montarFilaDoDia(cfg: Config, now: Date, inicio: Date = now) {
         ligar_em: new Date(inicio.getTime() + (i + j) * passo).toISOString(),
         // As chaves batem com as variáveis do prompt da Gabi 2: {{empresa}} {{segmento}} {{email}} {{historico}} ({{saudacao}} entra no envio)
         // "tipo" fica só para o portal (recado no WhatsApp só para quente/morno)
-        metadata: { empresa: l.empresa ?? "", segmento: l.segmento ?? "", email: l.email ?? "", historico: montarHistorico(l, ultimas[j]), tipo: g <= 2 ? "quente_morno" : "frio" },
+        metadata: {
+          empresa: l.empresa || empresaPorTel[String(l.phone).slice(-8)]?.empresa || "empresa de vocês",
+          segmento: l.segmento || empresaPorTel[String(l.phone).slice(-8)]?.nicho || "",
+          email: l.email ?? "",
+          historico: montarHistorico(l, ultimas[j]),
+          tipo: g <= 2 ? "quente_morno" : "frio",
+        },
       });
     });
   }
