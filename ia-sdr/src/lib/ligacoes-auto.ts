@@ -111,7 +111,7 @@ async function ultimaLigacaoDe(phone: string): Promise<string | null> {
 async function montarFilaDoDia(cfg: Config, now: Date) {
   const { data: leads } = await db()
     .from("sdr_leads")
-    .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em")
+    .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em, ai_paused")
     .in("temperatura", ["quente", "morno"])
     .is("lixeira_em", null)
     .not("phone", "is", null)
@@ -119,7 +119,9 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
   const candidatos = ((leads ?? []) as LeadLigacao[])
     .filter(
       (l) =>
-        !["desqualificado", "opt_out", "cliente", "agendado"].includes(l.status ?? "") &&
+        !["desqualificado", "opt_out", "cliente", "agendado", "humano"].includes(l.status ?? "") &&
+        // 28/12: a Castropil (o Kelvin conversando direto, reunião marcada por ele) entrou na fila; IA pausada = não liga
+        !(l as { ai_paused?: boolean | null }).ai_paused &&
         // em proposta, reunião feita, ganho ou perdido: quem cuida é o Kelvin, a Gabi não liga
         !["reuniao", "reuniao_realizada", "proposta", "ganho", "perdido"].includes(l.funil_etapa ?? "") &&
         !isBlocked(l.phone),
