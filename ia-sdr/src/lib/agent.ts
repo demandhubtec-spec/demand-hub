@@ -142,7 +142,9 @@ async function reply(leadId: string) {
     }
   }
   // 18/11: robô ou atendente virtual do outro lado e a SDR já mandou o recado: espera uma pessoa escrever
-  if (!emDemo && !doDono && deveCalarComRobo(hist)) {
+  // 28/12 (Kelvin): a Sueli (indicada pela MarcIA da Marcia Pereira Imóveis) escreve rápido e longo e caiu no filtro de robô
+  const conversaLiberada = new Set(["d2b1fbab-3b37-41c2-bc8b-04adf1c2808d"]);
+  if (!emDemo && !doDono && !conversaLiberada.has(leadId) && deveCalarComRobo(hist)) {
     await logEvent(leadId, "robo_ignorado", { ultima: String(hist[hist.length - 1]?.content ?? "").slice(0, 120) }).catch(() => null);
     return;
   }
