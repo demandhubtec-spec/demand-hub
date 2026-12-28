@@ -148,6 +148,8 @@ async function processar(a: Agendamento) {
 }
 
 async function tick(somenteId?: string) {
+  // Modo Muse: quem publica é o agente Muse (lendo ?api=muse); a API da Meta fica parada.
+  if (!somenteId && (await config("publicador")) === "muse") return { processados: [], modo: "muse" };
   let q = sb.from("ig_agendamentos").select("*");
   if (somenteId) q = q.eq("id", somenteId).in("status", ["agendado", "processando", "erro"]);
   else q = q.or(`and(status.eq.agendado,publicar_em.lte.${new Date().toISOString()}),status.eq.processando`);
@@ -171,6 +173,40 @@ async function diag() {
   } catch (e) { r.permissoes_erro = String(e); }
   r.pode_publicar = Array.isArray(r.permissoes) ? (r.permissoes as string[]).includes("instagram_content_publish") : null;
   return r;
+}
+
+// ===== Muse =====
+// Página em texto para o agente Muse (da Meta) ler os posts do dia e publicar pelo Instagram conectado nele.
+// Protegida pela chave ig_config.muse_chave na URL. Depois de publicar, o Muse abre o link "marcar publicado".
+const brasilia = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const PUBLICA = `${env("SUPABASE_URL")}/functions/v1/ig-agenda`;
+async function muse(url: URL, rota: string) {
+  const chave = await config("muse_chave");
+  const txt = (corpo: string, status = 200) => new Response(corpo, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  if (!chave || url.searchParams.get("k") !== chave) return txt("Link inválido.", 401);
+  if (rota === "muse_ok") {
+    const id = url.searchParams.get("id") ?? "";
+    const link = url.searchParams.get("link");
+    const { data, error } = await sb.from("ig_agendamentos").update({ status: "publicado", publicado_em: new Date().toISOString(), permalink: link && /^https:\/\/(www\.)?instagram\.com\//.test(link) ? link : null, erro: null }).eq("id", id).in("status", ["agendado", "erro", "processando"]).select("id");
+    return txt(error ? `Erro: ${error.message}` : data?.length ? "OK: post marcado como publicado." : "Nada mudou: esse post já estava marcado ou não existe.");
+  }
+  const agora = Date.now();
+  const ate = new Date(agora + 36 * 3600_000).toISOString();
+  const { data } = await sb.from("ig_agendamentos").select("*").in("status", ["agendado", "erro"]).lte("publicar_em", ate).order("publicar_em");
+  const itens = (data ?? []) as (Agendamento & { titulo: string })[];
+  const base = `${PUBLICA}?k=${encodeURIComponent(chave)}`;
+  let t = `AGENDA DO INSTAGRAM @demand_ia\nAgora (Brasília): ${brasilia(new Date(agora).toISOString())}\n\n`
+    + `INSTRUÇÕES: publique no Instagram @demand_ia cada post abaixo marcado "PUBLICAR AGORA", com as imagens na ordem e a legenda exatamente como está (carrossel = todas as imagens num único post). Depois de publicar, abra o link "Marcar como publicado" daquele post. Não publique os marcados "ainda não".\n`;
+  if (!itens.length) t += "\nNenhum post para publicar nas próximas 36 horas.\n";
+  for (const a of itens) {
+    const chegou = Date.parse(a.publicar_em) <= agora;
+    t += `\n==============================\n${a.titulo || "Post"}\nHorário: ${brasilia(a.publicar_em)} -> ${chegou ? "PUBLICAR AGORA" : "ainda não"}\nTipo: ${a.tipo === "CAROUSEL" ? `carrossel com ${a.midias.length} imagens` : a.tipo === "REELS" ? "Reels (vídeo)" : "imagem"}\n`
+      + `Mídias, nesta ordem:\n${a.midias.map((m, i) => `${i + 1}. ${m}`).join("\n")}\n`
+      + (a.capa_url ? `Capa do Reels: ${a.capa_url}\n` : "")
+      + `\nLEGENDA (copiar inteira):\n---\n${a.legenda}\n---\n`
+      + `Marcar como publicado: ${base}&api=muse_ok&id=${a.id}\n`;
+  }
+  return txt(t);
 }
 
 const ORIGENS = ["https://portal.demandhub.com.br"];
@@ -209,6 +245,7 @@ Deno.serve(async (req) => {
       return resp({ erro: "job desconhecido" }, 400);
     }
     const rota = url.searchParams.get("api");
+    if (rota === "muse" || rota === "muse_ok") return await muse(url, rota);
     if (!(await gestor(req))) return resp({ erro: "sem permissão" }, 401);
     if (rota === "diag") return resp(await diag());
     if (rota === "agora") {
