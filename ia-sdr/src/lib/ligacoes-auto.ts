@@ -63,6 +63,7 @@ interface LeadLigacao {
   contexto: { resumo?: string; motivo_parou?: string; objetivo_ligacao?: string; ultima_resposta?: string } | null;
   status: string | null;
   funil_etapa: string | null;
+  last_inbound_at?: string | null;
 }
 
 /**
@@ -80,8 +81,18 @@ export function limparRegras(t: string): string {
     .replace(/\ban[aá]lise\b/gi, "consultoria");
 }
 
-export function montarHistorico(l: Pick<LeadLigacao, "temperatura" | "temperatura_motivo" | "contexto">, ultimaLigacao: string | null): string {
+export function montarHistorico(l: Pick<LeadLigacao, "temperatura" | "temperatura_motivo" | "contexto"> & { last_inbound_at?: string | null }, ultimaLigacao: string | null): string {
   const c = l.contexto ?? {};
+  // 28/12: frio que nunca respondeu não "já conversou com a gente"
+  if (l.temperatura !== "quente" && l.temperatura !== "morno" && !l.last_inbound_at) {
+    return limparRegras(
+      [
+        "A empresa recebeu mensagem nossa no WhatsApp, mas nunca respondeu. Nunca diga que vocês se falaram.",
+        ultimaLigacao ? `Última ligação: ${ultimaLigacao.replace(/Gravação: \S+/g, "").replace(/\s+/g, " ").trim().slice(0, 400)}` : null,
+        "Objetivo desta ligação: se apresentar, descobrir quem cuida do comercial ou do marketing e convidar para a consultoria gratuita de 20 minutos pelo Meet com nosso especialista, a partir do dia seguinte.",
+      ].filter(Boolean).join(" | "),
+    ).slice(0, 2500);
+  }
   const partes = [
     c.resumo || l.temperatura_motivo ? `O que já aconteceu: ${c.resumo || l.temperatura_motivo}` : null,
     c.motivo_parou ? `Onde a conversa parou: ${c.motivo_parou}` : null,
@@ -117,7 +128,7 @@ async function emLotes<T>(ids: string[], fn: (lote: string[]) => PromiseLike<{ d
   return out;
 }
 
-async function montarFilaDoDia(cfg: Config, now: Date) {
+async function montarFilaDoDia(cfg: Config, now: Date, inicio: Date = now) {
   // 28/12 (Kelvin, "arrocha"): de 04/01 em diante, todo mundo que pode receber ligação, até max_dia (300+).
   // Ordem: quentes > mornos nunca ligados > mornos já ligados > frios nunca ligados > frios já ligados
   // > aprovados da prospecção que ainda não receberam nem WhatsApp (sem lead no SDR).
@@ -125,7 +136,7 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
   for (let de = 0; ; de += 1000) {
     const { data } = await db()
       .from("sdr_leads")
-      .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em, ai_paused")
+      .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em, ai_paused, last_inbound_at")
       .is("lixeira_em", null)
       .not("phone", "is", null)
       .range(de, de + 999);
@@ -175,7 +186,7 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
         lead_id: l.id,
         phone: l.phone,
         nome: l.nome || "-",
-        ligar_em: new Date(now.getTime() + (i + j) * passo).toISOString(),
+        ligar_em: new Date(inicio.getTime() + (i + j) * passo).toISOString(),
         // As chaves batem com as variáveis do prompt da Gabi 2: {{empresa}} {{segmento}} {{email}} {{historico}} ({{saudacao}} entra no envio)
         // "tipo" fica só para o portal (recado no WhatsApp só para quente/morno)
         metadata: { empresa: l.empresa ?? "", segmento: l.segmento ?? "", email: l.email ?? "", historico: montarHistorico(l, ultimas[j]), tipo: g <= 2 ? "quente_morno" : "frio" },
@@ -203,7 +214,7 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
         lead_id: null,
         phone: f,
         nome: "-",
-        ligar_em: new Date(now.getTime() + linhas.length * passo).toISOString(),
+        ligar_em: new Date(inicio.getTime() + linhas.length * passo).toISOString(),
         metadata: {
           empresa: o.empresa ?? "",
           segmento: o.nicho ?? "",
@@ -246,6 +257,13 @@ export async function runLigacoesAuto(now = new Date()) {
       await sdrParaAvisos(),
     ).catch(() => null);
   }
+  // 28/12 (Kelvin): a fila de 04/01 já fica montada no recesso (começa 04/01 08:30; ultimo_dia = 04/01 para não montar de novo)
+  const INICIO_0401 = new Date("2027-01-04T11:30:00Z");
+  if (now.getTime() < INICIO_0401.getTime() && cfg.ultimo_dia !== "2027-01-04" && now.getTime() >= Date.parse("2026-12-28T13:00:00Z")) {
+    await db().from("ligacoes_auto_config").update({ ultimo_dia: "2027-01-04" }).eq("id", 1);
+    montados = await montarFilaDoDia(cfg, INICIO_0401, INICIO_0401);
+    await logEvent(null, "ligacoes_auto_fila", { dia: "2027-01-04", contatos: montados, pre_montada: true });
+  }
   const l = toLocal(now);
   if (l.h < 8 || l.h >= 19 || l.dow === 0 || ehFeriado(now)) return { montados, enviados: 0, skipped: "fora do horário de ligação" };
   const { data: fila } = await db().from("ligacoes_auto_fila").select("*").eq("status", "agendado").lte("ligar_em", now.toISOString()).order("ligar_em").limit(porRodada(cfg.max_dia));
@@ -253,6 +271,16 @@ export async function runLigacoesAuto(now = new Date()) {
   for (const f of (fila ?? []) as { id: string; lead_id: string | null; phone: string; nome: string | null; metadata: Record<string, unknown> }[]) {
     const { data: pego } = await db().from("ligacoes_auto_fila").update({ status: "enviando" }).eq("id", f.id).eq("status", "agendado").select("id");
     if (!pego?.length) continue;
+    // 28/12: fila montada com antecedência; se o lead mudou (pediu para sair, está com o Kelvin, marcou reunião), não liga
+    if (f.lead_id) {
+      const { data: ld } = await db().from("sdr_leads").select("status, funil_etapa, ai_paused, lixeira_em").eq("id", f.lead_id).maybeSingle();
+      const x = ld as { status?: string | null; funil_etapa?: string | null; ai_paused?: boolean | null; lixeira_em?: string | null } | null;
+      const { data: reun } = await db().from("sdr_meetings").select("id").eq("lead_id", f.lead_id).eq("status", "agendada").gte("starts_at", now.toISOString()).limit(1);
+      if (!x || x.ai_paused || x.lixeira_em || ["desqualificado", "opt_out", "cliente", "agendado", "humano"].includes(x.status ?? "") || ["reuniao", "reuniao_realizada", "proposta", "ganho", "perdido"].includes(x.funil_etapa ?? "") || reun?.length) {
+        await db().from("ligacoes_auto_fila").update({ status: "cancelado", erro: "lead mudou depois da fila montada" }).eq("id", f.id);
+        continue;
+      }
+    }
     try {
       const r = await fetch(ENDPOINT, {
         method: "POST",
