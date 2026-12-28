@@ -11,7 +11,7 @@
 import { db, logEvent } from "./db.ts";
 import { isBlocked } from "./bloqueio.ts";
 import { toLocal } from "./time.ts";
-import { ehFeriado } from "./schedule.ts";
+import { ehFeriado, REUNIOES_A_PARTIR_DE } from "./schedule.ts";
 import { avisarKelvin } from "./canal.ts";
 import { sdrParaAvisos } from "./whatsapp-health.ts";
 
@@ -35,7 +35,9 @@ export function horaDeMontar(cfg: Pick<Config, "hora" | "dias" | "ultimo_dia">, 
   const passou = l.h * 60 + l.min >= hh * 60 + mm;
   const fim = l.h < 18; // não começa a montar depois das 18h
   // 28/12: no Natal a Gabi ligou para 30 leads; feriado não liga
-  return { ok: passou && fim && cfg.dias.includes(l.dow) && cfg.ultimo_dia !== hoje && !ehFeriado(now), hoje };
+  // 28/12 (Kelvin): recesso, as ligações voltam em 04/01/2027 (29/12 a 03/01 não monta fila)
+  const recesso = now.getTime() >= Date.parse("2026-12-29T03:00:00Z") && now.getTime() < REUNIOES_A_PARTIR_DE;
+  return { ok: passou && fim && cfg.dias.includes(l.dow) && cfg.ultimo_dia !== hoje && !ehFeriado(now) && !recesso, hoje };
 }
 
 /**
@@ -139,8 +141,11 @@ async function montarFilaDoDia(cfg: Config, now: Date) {
     db().from("envios_agendados").select("lead_id").in("lead_id", ids).eq("status", "agendado").gte("enviar_em", depois),
   ]);
   const fora = new Set([...(jaFoi ?? []), ...(reunioes ?? []), ...(pediuDepois ?? [])].map((x) => (x as { lead_id: string }).lead_id));
-  const ordem = (t: string) => (t === "quente" ? 0 : 1);
-  const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => ordem(a.temperatura) - ordem(b.temperatura)).slice(0, Math.max(0, cfg.max_dia));
+  // 28/12 (Kelvin): quentes primeiro; depois mornos que nunca receberam ligação; depois os mornos já ligados
+  const { data: ligados } = await db().from("sdr_events").select("lead_id").in("lead_id", ids).in("type", ["ligacao_callface", "ligacao_auto_enviada", "recado_ligacao"]);
+  const jaLigou = new Set(((ligados ?? []) as { lead_id: string }[]).map((x) => x.lead_id));
+  const ordem = (l: LeadLigacao) => (l.temperatura === "quente" ? 0 : jaLigou.has(l.id) ? 2 : 1);
+  const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => ordem(a) - ordem(b)).slice(0, Math.max(0, cfg.max_dia));
   if (!lista.length) return 0;
   const linhas = [];
   for (const [i, l] of lista.entries()) {
