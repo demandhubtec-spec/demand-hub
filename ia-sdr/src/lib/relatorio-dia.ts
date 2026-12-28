@@ -22,11 +22,8 @@ export function qualRelatorio(now: Date, enviado: Enviado): { tipo: Tipo | null;
   if (l.dow === 0) return { tipo: null, dia };
   const ja: Enviado = enviado.dia === dia ? enviado : {};
   const min = l.h * 60 + l.min;
-  if (min >= 20 * 60 + 30 && min < 23 * 60 && !ja.fecho) return { tipo: "fecho", dia };
+  // 28/12 (Kelvin): no máximo um relatório por dia, às 18h (os parciais de 12h30/14h e o de 20h30 saíram)
   if (min >= 18 * 60 && min < 20 * 60 + 30 && !ja.fim) return { tipo: "fim", dia };
-  // 21/12 (Kelvin): mais um parcial às 14h
-  if (min >= 14 * 60 && min < 18 * 60 && !ja.tarde) return { tipo: "tarde", dia };
-  if (min >= 12 * 60 + 30 && min < 14 * 60 && !ja.meio) return { tipo: "meio", dia };
   return { tipo: null, dia };
 }
 
@@ -153,6 +150,10 @@ export async function runRelatorioDia(now = new Date()) {
   const novo = { ...(enviado.dia === dia ? enviado : {}), dia, [tipo]: true };
   // marca antes de mandar: duas rodadas não mandam duas vezes
   await db().from("sdr_integrations").upsert({ key: KEY, value: novo, updated_at: new Date().toISOString() });
+  // 28/12 (Kelvin): só quando a ligação automática rodou no dia (recesso, feriado, fim de semana: nada)
+  const ini = new Date(Date.UTC(toLocal(now).y, toLocal(now).m - 1, toLocal(now).d, 3, 0, 0)).toISOString();
+  const { count } = await db().from("ligacoes_auto_fila").select("id", { count: "exact", head: true }).eq("status", "enviado").gte("enviado_em", ini);
+  if (!count) return { skipped: "sem ligação automática hoje" };
   const texto = await montarRelatorio(now, tipo);
   await avisarKelvin(texto, await sdrParaAvisos());
   return { enviado: tipo };

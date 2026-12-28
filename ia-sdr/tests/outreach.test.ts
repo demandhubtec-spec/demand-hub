@@ -561,16 +561,14 @@ test("14/12: histórico da ligação sem nome do Kelvin e sem 'diagnóstico'", a
   assert.match(t, /20 minutos/);
 });
 
-test("14/12: relatório do dia às 12h30 e 18h, uma vez cada", async () => {
+test("28/12: relatório do dia só às 18h, uma vez", async () => {
   const { qualRelatorio } = await import("../src/lib/relatorio-dia.ts");
-  assert.equal(qualRelatorio(new Date("2026-12-15T15:20:00Z"), {}).tipo, null); // 12h20
-  assert.equal(qualRelatorio(new Date("2026-12-15T15:31:00Z"), {}).tipo, "meio"); // 12h31
-  assert.equal(qualRelatorio(new Date("2026-12-15T15:41:00Z"), { dia: "2026-12-15", meio: true }).tipo, null);
-  assert.equal(qualRelatorio(new Date("2026-12-15T17:01:00Z"), { dia: "2026-12-15", meio: true }).tipo, "tarde"); // 14h01
-  assert.equal(qualRelatorio(new Date("2026-12-15T21:01:00Z"), { dia: "2026-12-15", meio: true, tarde: true }).tipo, "fim"); // 18h01
-  assert.equal(qualRelatorio(new Date("2026-12-15T21:11:00Z"), { dia: "2026-12-15", meio: true, tarde: true, fim: true }).tipo, null);
-  assert.equal(qualRelatorio(new Date("2026-12-16T15:31:00Z"), { dia: "2026-12-15", meio: true, fim: true }).tipo, "meio"); // outro dia
-  assert.equal(qualRelatorio(new Date("2026-12-20T15:31:00Z"), {}).tipo, null); // domingo
+  assert.equal(qualRelatorio(new Date("2026-12-15T15:31:00Z"), {}).tipo, null); // 12h31
+  assert.equal(qualRelatorio(new Date("2026-12-15T17:01:00Z"), {}).tipo, null); // 14h01
+  assert.equal(qualRelatorio(new Date("2026-12-15T21:01:00Z"), {}).tipo, "fim"); // 18h01
+  assert.equal(qualRelatorio(new Date("2026-12-15T21:11:00Z"), { dia: "2026-12-15", fim: true }).tipo, null);
+  assert.equal(qualRelatorio(new Date("2026-12-15T23:31:00Z"), { dia: "2026-12-15", fim: true }).tipo, null); // 20h31
+  assert.equal(qualRelatorio(new Date("2026-12-20T21:01:00Z"), {}).tipo, null); // domingo
 });
 
 test("14/12: fechamento do dia às 20h30", async () => {
