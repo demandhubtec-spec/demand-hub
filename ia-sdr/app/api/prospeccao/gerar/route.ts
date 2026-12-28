@@ -97,7 +97,9 @@ async function escreverSequencia(lead: LeadPerfil & { tentativa?: number | null 
     return `${t}${pb ? `\n\n## Playbook comercial do Kelvin (siga sempre)\n${pb}` : ""}${manual ? `\n\n${manual}` : ""}`;
   };
   // 12/12: oferta do nicho + dor como hipótese + consultoria (sem "diagnóstico"); vai por último para mandar
-  const temGoogle = !!((lead as { avaliacoes?: number | null }).avaliacoes || (lead as { nota?: number | null }).nota || (lead as { posicao_busca?: number | null }).posicao_busca);
+  // 28/12 (regras do Kelvin): a abordagem é sempre a do nicho (dor como hipótese + consultoria gratuita). O caminho
+  // com dados do Google escrevia "fiz uma pré-análise… vocês estão em 18º no Google Maps" (68 de 69 sequências).
+  const temGoogle = false;
   const oferta = "\n\n" + blocoOfertaSequencia(lead.nicho, lead.empresa, temGoogle);
   const system = temGoogle
     ? comPlaybook(promptSequencia(lead, diag), "bia") + textoDoRelatorio(lead) + contextoInstagram(lead) + jaFalamos(lead) + oferta
