@@ -65,7 +65,7 @@ async function handler(req: Request) {
   const recados = await etapa(runRecadosPendentes, 40_000);
   const programados = await etapa(runEnviosAgendados, 90_000);
   // 14/12: ligações automáticas da Gabi no Callface (mornos/quentes no horário do portal)
-  const ligacoes = await etapa(runLigacoesAuto, 60_000);
+  const ligacoes = await etapa(runLigacoesAuto, 150_000);
   // 14/12: relatório no WhatsApp do Kelvin às 12h30 (parcial) e 18h (geral)
   const relatorio = await etapa(runRelatorioDia, 60_000);
   const sexta = await etapa(devolverSextaDepoisDoAnoNovo, 10_000);

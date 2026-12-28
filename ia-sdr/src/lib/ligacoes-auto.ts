@@ -110,58 +110,118 @@ async function ultimaLigacaoDe(phone: string): Promise<string | null> {
   return (n as { texto?: string } | null)?.texto ?? null;
 }
 
+/** Consulta com .in() em lotes (URL do PostgREST não aguenta centenas de ids de uma vez). */
+async function emLotes<T>(ids: string[], fn: (lote: string[]) => PromiseLike<{ data: unknown }>, tam = 150): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += tam) out.push(...(((await fn(ids.slice(i, i + tam))).data ?? []) as T[]));
+  return out;
+}
+
 async function montarFilaDoDia(cfg: Config, now: Date) {
-  const { data: leads } = await db()
-    .from("sdr_leads")
-    .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em, ai_paused")
-    .in("temperatura", ["quente", "morno"])
-    .is("lixeira_em", null)
-    .not("phone", "is", null)
-    .limit(300);
-  const candidatos = ((leads ?? []) as LeadLigacao[])
-    .filter(
-      (l) =>
-        !["desqualificado", "opt_out", "cliente", "agendado", "humano"].includes(l.status ?? "") &&
-        // 28/12: a Castropil (o Kelvin conversando direto, reunião marcada por ele) entrou na fila; IA pausada = não liga
-        !(l as { ai_paused?: boolean | null }).ai_paused &&
-        // em proposta, reunião feita, ganho ou perdido: quem cuida é o Kelvin, a Gabi não liga
-        !["reuniao", "reuniao_realizada", "proposta", "ganho", "perdido"].includes(l.funil_etapa ?? "") &&
-        !isBlocked(l.phone),
-    );
-  if (!candidatos.length) return 0;
+  // 28/12 (Kelvin, "arrocha"): de 04/01 em diante, todo mundo que pode receber ligação, até max_dia (300+).
+  // Ordem: quentes > mornos nunca ligados > mornos já ligados > frios nunca ligados > frios já ligados
+  // > aprovados da prospecção que ainda não receberam nem WhatsApp (sem lead no SDR).
+  const leads: LeadLigacao[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data } = await db()
+      .from("sdr_leads")
+      .select("id, phone, nome, empresa, email, segmento, temperatura, temperatura_motivo, contexto, status, funil_etapa, lixeira_em, ai_paused")
+      .is("lixeira_em", null)
+      .not("phone", "is", null)
+      .range(de, de + 999);
+    leads.push(...((data ?? []) as LeadLigacao[]));
+    if (!data || data.length < 1000) break;
+  }
+  const candidatos = leads.filter(
+    (l) =>
+      !["desqualificado", "opt_out", "cliente", "agendado", "humano"].includes(l.status ?? "") &&
+      // 28/12: a Castropil (o Kelvin conversando direto, reunião marcada por ele) entrou na fila; IA pausada = não liga
+      !(l as { ai_paused?: boolean | null }).ai_paused &&
+      // em proposta, reunião feita, ganho ou perdido: quem cuida é o Kelvin, a Gabi não liga
+      !["reuniao", "reuniao_realizada", "proposta", "ganho", "perdido"].includes(l.funil_etapa ?? "") &&
+      !isBlocked(l.phone),
+  );
   const ids = candidatos.map((l) => l.id);
   const desde = new Date(now.getTime() - 3 * 864e5).toISOString();
   const depois = new Date(now.getTime() + 3 * 864e5).toISOString();
-  const [{ data: jaFoi }, { data: reunioes }, { data: pediuDepois }] = await Promise.all([
+  type L = { lead_id: string };
+  const [jaFoi, reunioes, pediuDepois, ligados] = await Promise.all([
     // 16/12: só sai da fila quem a ligação aconteceu de verdade (resultado ou recado de não atendeu).
     // "Não completada" (linha/operadora) volta no dia seguinte.
-    db().from("sdr_events").select("lead_id").in("lead_id", ids).in("type", ["ligacao_callface", "recado_ligacao"]).gte("created_at", desde),
-    db().from("sdr_meetings").select("lead_id").in("lead_id", ids).eq("status", "agendada").gte("starts_at", now.toISOString()),
+    emLotes<L>(ids, (x) => db().from("sdr_events").select("lead_id").in("lead_id", x).in("type", ["ligacao_callface", "recado_ligacao"]).gte("created_at", desde)),
+    emLotes<L>(ids, (x) => db().from("sdr_meetings").select("lead_id").in("lead_id", x).eq("status", "agendada").gte("starts_at", now.toISOString())),
     // quem pediu para falar mais pra frente (retorno marcado daqui a mais de 3 dias) não recebe ligação agora
-    db().from("envios_agendados").select("lead_id").in("lead_id", ids).eq("status", "agendado").gte("enviar_em", depois),
+    emLotes<L>(ids, (x) => db().from("envios_agendados").select("lead_id").in("lead_id", x).eq("status", "agendado").gte("enviar_em", depois)),
+    emLotes<L>(ids, (x) => db().from("sdr_events").select("lead_id").in("lead_id", x).in("type", ["ligacao_callface", "ligacao_auto_enviada", "recado_ligacao"]).limit(10000)),
   ]);
-  const fora = new Set([...(jaFoi ?? []), ...(reunioes ?? []), ...(pediuDepois ?? [])].map((x) => (x as { lead_id: string }).lead_id));
-  // 28/12 (Kelvin): quentes primeiro; depois mornos que nunca receberam ligação; depois os mornos já ligados
-  const { data: ligados } = await db().from("sdr_events").select("lead_id").in("lead_id", ids).in("type", ["ligacao_callface", "ligacao_auto_enviada", "recado_ligacao"]);
-  const jaLigou = new Set(((ligados ?? []) as { lead_id: string }[]).map((x) => x.lead_id));
-  const ordem = (l: LeadLigacao) => (l.temperatura === "quente" ? 0 : jaLigou.has(l.id) ? 2 : 1);
-  const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => ordem(a) - ordem(b)).slice(0, Math.max(0, cfg.max_dia));
-  if (!lista.length) return 0;
-  const linhas = [];
-  for (const [i, l] of lista.entries()) {
-    const ultima = await ultimaLigacaoDe(l.phone).catch(() => null);
-    linhas.push({
-      lead_id: l.id,
-      phone: l.phone,
-      nome: l.nome || "-",
-      // 2 min entre um e outro, para o agente não ligar para todos ao mesmo tempo
-      ligar_em: new Date(now.getTime() + i * 2 * 60e3).toISOString(),
-      // As chaves batem com as variáveis do prompt da Gabi 2: {{empresa}} {{segmento}} {{email}} {{historico}} ({{saudacao}} entra no envio)
-      metadata: { empresa: l.empresa ?? "", segmento: l.segmento ?? "", email: l.email ?? "", historico: montarHistorico(l, ultima) },
+  const fora = new Set([...jaFoi, ...reunioes, ...pediuDepois].map((x) => x.lead_id));
+  const jaLigou = new Set(ligados.map((x) => x.lead_id));
+  const grupo = (l: LeadLigacao) => {
+    const ligou = jaLigou.has(l.id) ? 1 : 0;
+    if (l.temperatura === "quente") return 0;
+    if (l.temperatura === "morno") return 1 + ligou;
+    return 3 + ligou; // frio ou sem temperatura
+  };
+  const max = Math.max(0, cfg.max_dia);
+  const lista = candidatos.filter((l) => !fora.has(l.id)).sort((a, b) => grupo(a) - grupo(b)).slice(0, max);
+  const passo = Math.max(10e3, Math.min(120e3, Math.floor((9 * 3600e3) / Math.max(1, max)))); // o dia todo, de 9h a 18h
+  const linhas: Record<string, unknown>[] = [];
+  for (let i = 0; i < lista.length; i += 20) {
+    const lote = lista.slice(i, i + 20);
+    const ultimas = await Promise.all(lote.map((l) => ultimaLigacaoDe(l.phone).catch(() => null)));
+    lote.forEach((l, j) => {
+      const g = grupo(l);
+      linhas.push({
+        lead_id: l.id,
+        phone: l.phone,
+        nome: l.nome || "-",
+        ligar_em: new Date(now.getTime() + (i + j) * passo).toISOString(),
+        // As chaves batem com as variáveis do prompt da Gabi 2: {{empresa}} {{segmento}} {{email}} {{historico}} ({{saudacao}} entra no envio)
+        // "tipo" fica só para o portal (recado no WhatsApp só para quente/morno)
+        metadata: { empresa: l.empresa ?? "", segmento: l.segmento ?? "", email: l.email ?? "", historico: montarHistorico(l, ultimas[j]), tipo: g <= 2 ? "quente_morno" : "frio" },
+      });
     });
   }
-  await db().from("ligacoes_auto_fila").insert(linhas);
-  return lista.length;
+  // Ainda sobra vaga: aprovados da prospecção que nem receberam WhatsApp (ligação fria, primeiro contato)
+  if (linhas.length < max) {
+    const tel8 = new Set(leads.map((l) => String(l.phone).slice(-8)));
+    const { data: ja } = await db().from("ligacoes_auto_fila").select("phone").gte("created_at", desde).limit(5000);
+    for (const x of (ja ?? []) as { phone: string }[]) tel8.add(String(x.phone).slice(-8));
+    const { data: novos } = await db()
+      .from("outreach_leads")
+      .select("whatsapp, empresa, nicho")
+      .eq("msg_status", "aprovada")
+      .eq("wa_status", "pendente")
+      .not("whatsapp", "is", null)
+      .limit(1000);
+    for (const o of (novos ?? []) as { whatsapp: string; empresa: string | null; nicho: string | null }[]) {
+      if (linhas.length >= max) break;
+      const f = String(o.whatsapp).replace(/\D/g, "");
+      if (!f || tel8.has(f.slice(-8)) || isBlocked(f)) continue;
+      tel8.add(f.slice(-8));
+      linhas.push({
+        lead_id: null,
+        phone: f,
+        nome: "-",
+        ligar_em: new Date(now.getTime() + linhas.length * passo).toISOString(),
+        metadata: {
+          empresa: o.empresa ?? "",
+          segmento: o.nicho ?? "",
+          email: "",
+          historico: "Primeiro contato: a empresa ainda não conversou com a DemandIA. Objetivo da ligação: se apresentar, descobrir quem cuida do comercial ou do marketing e convidar para a consultoria gratuita de 20 minutos pelo Meet, a partir do dia seguinte.",
+          tipo: "novo",
+        },
+      });
+    }
+  }
+  if (!linhas.length) return 0;
+  for (let i = 0; i < linhas.length; i += 200) await db().from("ligacoes_auto_fila").insert(linhas.slice(i, i + 200));
+  return linhas.length;
+}
+
+/** 28/12: quantos contatos vão para o Callface por rodada (10 min), para caber o dia todo. */
+export function porRodada(maxDia: number): number {
+  return Math.max(2, Math.min(12, Math.ceil(maxDia / 54)));
 }
 
 export async function runLigacoesAuto(now = new Date()) {
@@ -188,7 +248,7 @@ export async function runLigacoesAuto(now = new Date()) {
   }
   const l = toLocal(now);
   if (l.h < 8 || l.h >= 19 || l.dow === 0 || ehFeriado(now)) return { montados, enviados: 0, skipped: "fora do horário de ligação" };
-  const { data: fila } = await db().from("ligacoes_auto_fila").select("*").eq("status", "agendado").lte("ligar_em", now.toISOString()).order("ligar_em").limit(2);
+  const { data: fila } = await db().from("ligacoes_auto_fila").select("*").eq("status", "agendado").lte("ligar_em", now.toISOString()).order("ligar_em").limit(porRodada(cfg.max_dia));
   let enviados = 0;
   for (const f of (fila ?? []) as { id: string; lead_id: string | null; phone: string; nome: string | null; metadata: Record<string, unknown> }[]) {
     const { data: pego } = await db().from("ligacoes_auto_fila").update({ status: "enviando" }).eq("id", f.id).eq("status", "agendado").select("id");
@@ -260,11 +320,12 @@ export async function recadosSemRetorno(now: Date) {
   const l = toLocal(now);
   if (l.h < 15 || l.h >= 18 || l.dow === 0 || l.dow === 6 || ehFeriado(now)) return null;
   const inicio = new Date(Date.UTC(l.y, l.m - 1, l.d, 3, 0, 0)).toISOString();
-  const { data: env } = await db().from("ligacoes_auto_fila").select("id, lead_id, phone, metadata, enviado_em").eq("status", "enviado").gte("enviado_em", inicio).limit(50);
-  const linhas = ((env ?? []) as { id: string; lead_id: string | null; phone: string; metadata: Record<string, unknown> | null; enviado_em: string }[]).filter((x) => x.lead_id && !x.metadata?.recado);
+  const { data: env } = await db().from("ligacoes_auto_fila").select("id, lead_id, phone, metadata, enviado_em").eq("status", "enviado").gte("enviado_em", inicio).limit(1000);
+  // 28/12: com 300+ ligações por dia, recado no WhatsApp só para quente/morno (frio e novo não: o número aguenta pouco)
+  const linhas = ((env ?? []) as { id: string; lead_id: string | null; phone: string; metadata: Record<string, unknown> | null; enviado_em: string }[]).filter((x) => x.lead_id && !x.metadata?.recado && (!x.metadata?.tipo || x.metadata.tipo === "quente_morno"));
   if (!linhas.length) return { recados: 0 };
-  const { data: evs } = await db().from("sdr_events").select("lead_id").in("lead_id", linhas.map((x) => x.lead_id!)).in("type", ["callface_recebido", "ligacao_callface", "recado_ligacao"]).gte("created_at", inicio);
-  const comRetorno = new Set(((evs ?? []) as { lead_id: string }[]).map((x) => x.lead_id));
+  const evs = await emLotes<{ lead_id: string }>(linhas.map((x) => x.lead_id!), (x) => db().from("sdr_events").select("lead_id").in("lead_id", x).in("type", ["callface_recebido", "ligacao_callface", "recado_ligacao"]).gte("created_at", inicio));
+  const comRetorno = new Set(evs.map((x) => x.lead_id));
   let n = 0;
   for (const f of linhas) {
     await db().from("ligacoes_auto_fila").update({ metadata: { ...(f.metadata ?? {}), recado: true } }).eq("id", f.id);
