@@ -46,7 +46,7 @@ export const SDR_CONFIG = {
     duracaoMin: 30, // a Ana oferece "uma conversa de 30 minutos"
     intervaloEntreReunioesMin: 0,
     antecedenciaMinimaHoras: 3, // não oferecer horário muito em cima
-    diasAFrente: 7, // até quantos dias à frente oferecer horários
+    diasAFrente: 10, // até quantos dias à frente oferecer horários (28/12: 10, a agenda só abre em 04/01)
     maxOpcoesOferecidas: 2, // 19/11 (Kelvin): duas opções, em dois dias diferentes, um horário em cada
     // 0=domingo ... 6=sábado. Decisão do Kelvin (03/11/2026): segunda a sábado, das 9h às 19h.
     janelas: {

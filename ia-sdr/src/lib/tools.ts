@@ -11,7 +11,7 @@ import { activeMeeting, addMessage, db, getLead, logEvent, ultimoEventoEm, updat
 import { env } from "./env.ts";
 import { destination, sendDocument, sendText } from "./evolution.ts";
 import { busyIntervals, cancelMeeting, createMeeting } from "./google.ts";
-import { freeSlots, isValidSlot, pickOptions, reminderTimes } from "./schedule.ts";
+import { freeSlots, isValidSlot, pickOptions, REUNIOES_A_PARTIR_DE, reminderTimes } from "./schedule.ts";
 import { formatBR, isoBR, localDayStart, toLocal } from "./time.ts";
 import { pedirOrientacao, registrar } from "./canal.ts";
 import { ehFluxoV2, prospeccaoDoTelefone, temSiteProprio } from "./prospeccao.ts";
@@ -379,6 +379,8 @@ export async function runTool(name: string, input: Input, leadId: string): Promi
         .filter((s) => offsetDias === 0 || s.start >= localDayStart(base))
         .filter((s) => { const l = toLocal(s.start); const ehHoje = l.y === hojeL.y && l.m === hojeL.m && l.d === hojeL.d; return input.hoje === true ? ehHoje && s.start.getTime() - now.getTime() >= 60 * 60e3 : !ehHoje; });
       // 26/11 (Carolina Campos): pediu reunião no mesmo dia e ouviu que a agenda estava cheia, com horário livre
+      // 28/12 (Kelvin): recesso, a agenda abre em 04/01/2027
+      if (now.getTime() < REUNIOES_A_PARTIR_DE && input.hoje === true) return "O especialista está em recesso de fim de ano e a agenda abre na segunda, 04/01. Diga isso com simpatia e ofereça os primeiros horários a partir de 04/01 (chame ver_horarios de novo sem 'hoje').";
       if (input.hoje === true && !slots.length) return "Hoje não há mais horário livre na agenda do especialista. Diga isso com carinho e ofereça o primeiro horário de amanhã (chame ver_horarios de novo sem 'hoje').";
       if (input.preferencia === "sabado") slots = slots.filter((s) => toLocal(s.start).dow === 6);
       if (input.preferencia === "dias_de_semana") slots = slots.filter((s) => toLocal(s.start).dow !== 6);
