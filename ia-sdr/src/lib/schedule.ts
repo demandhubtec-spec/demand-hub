@@ -11,7 +11,19 @@ export const REUNIOES_A_PARTIR_DE = Date.parse("2027-01-04T03:00:00Z");
 const RECESSO_INICIO = Date.parse("2026-12-28T03:00:00Z");
 
 /** Todos os horários possíveis de reunião (sem olhar a agenda), dentro dos próximos N dias. */
-export function candidateSlots(now: Date, cfg = SDR_CONFIG.reuniao): Interval[] {
+type CfgReuniao = typeof SDR_CONFIG.reuniao & { liberarDias?: string[] };
+
+/** 28/12 (Kelvin): exceções ao recesso por lead (dias "AAAA-MM-DD" liberados só para ele). */
+export const RECESSO_LIBERADO: Record<string, string[]> = {
+  // Sueli (19 99710-6880), indicada pela MarcIA da imobiliária: pode 29 ou 30/12, ou a partir de 04/01
+  "d2b1fbab-3b37-41c2-bc8b-04adf1c2808d": ["2026-12-29", "2026-12-30"],
+};
+
+export function cfgDoLead(leadId: string, cfg: CfgReuniao = SDR_CONFIG.reuniao): CfgReuniao {
+  return RECESSO_LIBERADO[leadId] ? { ...cfg, liberarDias: RECESSO_LIBERADO[leadId] } : cfg;
+}
+
+export function candidateSlots(now: Date, cfg: CfgReuniao = SDR_CONFIG.reuniao): Interval[] {
   const step = cfg.duracaoMin + cfg.intervaloEntreReunioesMin;
   const earliest = now.getTime() + cfg.antecedenciaMinimaHoras * 3_600_000;
   const slots: Interval[] = [];
@@ -23,7 +35,11 @@ export function candidateSlots(now: Date, cfg = SDR_CONFIG.reuniao): Interval[] 
     // 19/11: a Gabi ofereceu sexta 20/11 (feriado) para três leads. Feriado não tem horário de reunião.
     if (ehFeriado(dayStart)) continue;
     // 28/12 (Kelvin): recesso, nenhuma reunião de 28/12/2026 a 03/01/2027; só a partir de segunda, 04/01/2027
-    if (dayStart.getTime() >= RECESSO_INICIO && dayStart.getTime() < REUNIOES_A_PARTIR_DE) continue;
+    if (dayStart.getTime() >= RECESSO_INICIO && dayStart.getTime() < REUNIOES_A_PARTIR_DE) {
+      const l = toLocal(dayStart);
+      const chave = `${l.y}-${String(l.m).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
+      if (!cfg.liberarDias?.includes(chave)) continue;
+    }
     for (const [ini, fim] of cfg.janelas[dow] ?? []) {
       for (let t = hm(ini); t + cfg.duracaoMin <= hm(fim); t += step) {
         const start = atLocalMinutes(dayStart, t);
@@ -48,7 +64,7 @@ export function overlaps(a: Interval, b: Interval): boolean {
 }
 
 /** Horários livres = candidatos que não batem com nenhum compromisso ocupado do Google Agenda. */
-export function freeSlots(now: Date, busy: Interval[], cfg = SDR_CONFIG.reuniao): Interval[] {
+export function freeSlots(now: Date, busy: Interval[], cfg: CfgReuniao = SDR_CONFIG.reuniao): Interval[] {
   return candidateSlots(now, cfg).filter((s) => !busy.some((b) => overlaps(s, b)));
 }
 
@@ -68,7 +84,7 @@ export function pickOptions(slots: Interval[], max = SDR_CONFIG.reuniao.maxOpcoe
 }
 
 /** Confere se um horário escolhido pelo lead é válido pelas regras da agenda. */
-export function isValidSlot(start: Date, now: Date, cfg = SDR_CONFIG.reuniao): boolean {
+export function isValidSlot(start: Date, now: Date, cfg: CfgReuniao = SDR_CONFIG.reuniao): boolean {
   return candidateSlots(now, cfg).some((s) => s.start.getTime() === start.getTime());
 }
 

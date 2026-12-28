@@ -11,7 +11,7 @@ import { activeMeeting, addMessage, db, getLead, logEvent, ultimoEventoEm, updat
 import { env } from "./env.ts";
 import { destination, sendDocument, sendText } from "./evolution.ts";
 import { busyIntervals, cancelMeeting, createMeeting } from "./google.ts";
-import { freeSlots, isValidSlot, pickOptions, REUNIOES_A_PARTIR_DE, reminderTimes } from "./schedule.ts";
+import { cfgDoLead, freeSlots, isValidSlot, pickOptions, RECESSO_LIBERADO, REUNIOES_A_PARTIR_DE, reminderTimes } from "./schedule.ts";
 import { formatBR, isoBR, localDayStart, toLocal } from "./time.ts";
 import { pedirOrientacao, registrar } from "./canal.ts";
 import { ehFluxoV2, prospeccaoDoTelefone, temSiteProprio } from "./prospeccao.ts";
@@ -375,12 +375,12 @@ export async function runTool(name: string, input: Input, leadId: string): Promi
       }
       // 24/11 (Odontológica Sorocaba): ofereceu 16h do mesmo dia. Opções só a partir do próximo dia útil.
       const hojeL = toLocal(now);
-      let slots = freeSlots(now, busy, { ...cfg, diasAFrente })
+      let slots = freeSlots(now, busy, { ...cfgDoLead(leadId, cfg), diasAFrente })
         .filter((s) => offsetDias === 0 || s.start >= localDayStart(base))
         .filter((s) => { const l = toLocal(s.start); const ehHoje = l.y === hojeL.y && l.m === hojeL.m && l.d === hojeL.d; return input.hoje === true ? ehHoje && s.start.getTime() - now.getTime() >= 60 * 60e3 : !ehHoje; });
       // 26/11 (Carolina Campos): pediu reunião no mesmo dia e ouviu que a agenda estava cheia, com horário livre
       // 28/12 (Kelvin): recesso, a agenda abre em 04/01/2027
-      if (now.getTime() < REUNIOES_A_PARTIR_DE && input.hoje === true) return "O especialista está em recesso de fim de ano e a agenda abre na segunda, 04/01. Diga isso com simpatia e ofereça os primeiros horários a partir de 04/01 (chame ver_horarios de novo sem 'hoje').";
+      if (now.getTime() < REUNIOES_A_PARTIR_DE && input.hoje === true && !RECESSO_LIBERADO[leadId]) return "O especialista está em recesso de fim de ano e a agenda abre na segunda, 04/01. Diga isso com simpatia e ofereça os primeiros horários a partir de 04/01 (chame ver_horarios de novo sem 'hoje').";
       // 28/12 (Kelvin): reunião nunca no mesmo dia, ele precisa se organizar
       if (input.hoje === true) return "Reunião no mesmo dia não é possível: o especialista organiza a agenda com um dia de antecedência. Diga isso com simpatia e ofereça os primeiros horários a partir de amanhã (chame ver_horarios de novo sem 'hoje').";
       if (input.hoje === true && !slots.length) return "Hoje não há mais horário livre na agenda do especialista. Diga isso com carinho e ofereça o primeiro horário de amanhã (chame ver_horarios de novo sem 'hoje').";
@@ -404,7 +404,7 @@ export async function runTool(name: string, input: Input, leadId: string): Promi
       }
       const start = new Date(input.inicio);
       const now = new Date();
-      if (isNaN(start.getTime()) || !isValidSlot(start, now)) {
+      if (isNaN(start.getTime()) || !isValidSlot(start, now, cfgDoLead(leadId))) {
         return "Horário inválido ou fora da agenda. Use ver_horarios e escolha um dos horários retornados.";
       }
       const emails: string[] = (input.emails ?? []).map((e: string) => e.trim().toLowerCase()).filter((e: string) => EMAIL_RE.test(e));
