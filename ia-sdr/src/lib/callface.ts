@@ -309,7 +309,8 @@ async function confirmarHoje(lead: Lead, empresa: string | null, inicio: Date, p
     : [];
   const pedido = inicio.getTime() > agora.getTime() + 10 * 60e3 ? `hoje, ${formatBR(inicio)}` : "agora";
   const nome = empresa ?? lead.empresa ?? lead.nome ?? `+${lead.phone}`;
-  if (livresHoje.length || !busy) {
+  // 28/12 (Kelvin): reunião nunca no mesmo dia (candidateSlots já não devolve hoje); cai sempre nas opções de amanhã em diante
+  if (livresHoje.length) {
     const opcoes = livresHoje.slice(0, 4).map((s) => s.start.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
     await avisarKelvin(
       `⚡ ${nome} quer conversar ${pedido} (ligação da Gabi).${opcoes.length ? ` Sua agenda tem horário livre hoje: ${opcoes.join(", ")}.` : " Não consegui conferir sua agenda agora."} Consegue? A Gabi avisou que está confirmando com você.\nwa.me/${lead.phone}`,
@@ -331,10 +332,10 @@ async function confirmarHoje(lead: Lead, empresa: string | null, inicio: Date, p
   await enviarAoLead(
     lead.id,
     opcoes.length >= 2
-      ? `Oi${primeiro}! Aqui é a Gabi, da Demand, que falou com você agora por telefone 😊\n\nConferi a agenda do nosso especialista e hoje já está completa. Tenho estas duas opções: ${opcoes[0]} ou ${opcoes[1]}. Qual fica melhor pra você?`
-      : `Oi${primeiro}! Aqui é a Gabi, da Demand, que falou com você agora por telefone 😊\n\nConferi a agenda do nosso especialista e hoje já está completa. Qual outro dia e horário ficam bons pra você?`,
+      ? `Oi${primeiro}! Aqui é a Gabi, da Demand, que falou com você agora por telefone 😊\n\nO nosso especialista organiza a agenda com um dia de antecedência, então hoje não consigo. Tenho estas duas opções: ${opcoes[0]} ou ${opcoes[1]}. Qual fica melhor pra você?`
+      : `Oi${primeiro}! Aqui é a Gabi, da Demand, que falou com você agora por telefone 😊\n\nO nosso especialista organiza a agenda com um dia de antecedência, então hoje não consigo. Qual dia e horário a partir de amanhã ficam bons pra você?`,
   );
-  return { marcou: false, texto: `Pediu para ${pedido}, mas a agenda de hoje está cheia: a Gabi ofereceu outros horários no WhatsApp.` };
+  return { marcou: false, texto: `Pediu para ${pedido}; reunião só a partir do dia seguinte: a Gabi ofereceu outros horários no WhatsApp.` };
 }
 
 /** Retorno combinado vira próxima ação (ligação) no card, com tarefa para o Kelvin. */

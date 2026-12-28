@@ -381,6 +381,8 @@ export async function runTool(name: string, input: Input, leadId: string): Promi
       // 26/11 (Carolina Campos): pediu reunião no mesmo dia e ouviu que a agenda estava cheia, com horário livre
       // 28/12 (Kelvin): recesso, a agenda abre em 04/01/2027
       if (now.getTime() < REUNIOES_A_PARTIR_DE && input.hoje === true) return "O especialista está em recesso de fim de ano e a agenda abre na segunda, 04/01. Diga isso com simpatia e ofereça os primeiros horários a partir de 04/01 (chame ver_horarios de novo sem 'hoje').";
+      // 28/12 (Kelvin): reunião nunca no mesmo dia, ele precisa se organizar
+      if (input.hoje === true) return "Reunião no mesmo dia não é possível: o especialista organiza a agenda com um dia de antecedência. Diga isso com simpatia e ofereça os primeiros horários a partir de amanhã (chame ver_horarios de novo sem 'hoje').";
       if (input.hoje === true && !slots.length) return "Hoje não há mais horário livre na agenda do especialista. Diga isso com carinho e ofereça o primeiro horário de amanhã (chame ver_horarios de novo sem 'hoje').";
       if (input.preferencia === "sabado") slots = slots.filter((s) => toLocal(s.start).dow === 6);
       if (input.preferencia === "dias_de_semana") slots = slots.filter((s) => toLocal(s.start).dow !== 6);

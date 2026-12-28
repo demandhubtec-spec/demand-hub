@@ -48,16 +48,17 @@ export const SDR_CONFIG = {
     antecedenciaMinimaHoras: 3, // não oferecer horário muito em cima
     diasAFrente: 10, // até quantos dias à frente oferecer horários (28/12: 10, a agenda só abre em 04/01)
     maxOpcoesOferecidas: 2, // 19/11 (Kelvin): duas opções, em dois dias diferentes, um horário em cada
-    // 0=domingo ... 6=sábado. Decisão do Kelvin (03/11/2026): segunda a sábado, das 9h às 19h.
+    // 0=domingo ... 6=sábado. 28/12/2026 (Kelvin): segunda a sexta das 9h às 20h, sábado das 9h às 17h.
+    // Nunca no mesmo dia da conversa (ele precisa se organizar): ver candidateSlots.
     janelas: {
-      1: [["09:00", "19:00"]],
-      2: [["09:00", "19:00"]],
-      3: [["09:00", "19:00"]],
-      4: [["09:00", "19:00"]],
-      5: [["09:00", "19:00"]],
-      6: [["09:00", "19:00"]],
+      1: [["09:00", "20:00"]],
+      2: [["09:00", "20:00"]],
+      3: [["09:00", "20:00"]],
+      4: [["09:00", "20:00"]],
+      5: [["09:00", "20:00"]],
+      6: [["09:00", "17:00"]],
     } as Record<number, Window[]>,
-    tituloEvento: "Diagnóstico DemandIA",
+    tituloEvento: "Consultoria gratuita DemandIA",
   },
 
   /** Follow-up com leads que pararam de responder */

@@ -8,6 +8,7 @@ export interface Interval {
 
 /** 28/12/2026 (Kelvin): recesso de fim de ano, a agenda abre em 04/01/2027 (00:00 de Brasília). */
 export const REUNIOES_A_PARTIR_DE = Date.parse("2027-01-04T03:00:00Z");
+const RECESSO_INICIO = Date.parse("2026-12-28T03:00:00Z");
 
 /** Todos os horários possíveis de reunião (sem olhar a agenda), dentro dos próximos N dias. */
 export function candidateSlots(now: Date, cfg = SDR_CONFIG.reuniao): Interval[] {
@@ -15,13 +16,14 @@ export function candidateSlots(now: Date, cfg = SDR_CONFIG.reuniao): Interval[] 
   const earliest = now.getTime() + cfg.antecedenciaMinimaHoras * 3_600_000;
   const slots: Interval[] = [];
 
-  for (let day = 0; day <= cfg.diasAFrente; day++) {
+  // 28/12 (Kelvin): nunca reunião no mesmo dia; sempre a partir do dia seguinte
+  for (let day = 1; day <= cfg.diasAFrente; day++) {
     const dayStart = localDayStart(now, day);
     const dow = toLocal(dayStart).dow;
     // 19/11: a Gabi ofereceu sexta 20/11 (feriado) para três leads. Feriado não tem horário de reunião.
     if (ehFeriado(dayStart)) continue;
-    // 28/12 (Kelvin): nenhuma reunião em 2026; só a partir de segunda, 04/01/2027
-    if (dayStart.getTime() < REUNIOES_A_PARTIR_DE) continue;
+    // 28/12 (Kelvin): recesso, nenhuma reunião de 28/12/2026 a 03/01/2027; só a partir de segunda, 04/01/2027
+    if (dayStart.getTime() >= RECESSO_INICIO && dayStart.getTime() < REUNIOES_A_PARTIR_DE) continue;
     for (const [ini, fim] of cfg.janelas[dow] ?? []) {
       for (let t = hm(ini); t + cfg.duracaoMin <= hm(fim); t += step) {
         const start = atLocalMinutes(dayStart, t);
